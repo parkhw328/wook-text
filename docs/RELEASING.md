@@ -2,9 +2,16 @@
 
 > 2026-11-11 로컬 정리: 최신 1.8.2 산출물과 검증 자료를 보존하고 이전 버전 artifacts를 삭제했다. 아래 과거 버전의 로컬 경로는 당시 검증 이력이다. 공개 릴리스는 변경하지 않았다.
 
-## 1.9.0 공개 배포 준비 (2026-12-01)
+## 1.9.0 공개 배포 상태 (2026-12-01)
 
-사용자가 비교 본문 복사와 문서 탭 메뉴 변경을 확인하고 커밋·푸시·릴리스 배포를 명시적으로 요청했다. 아래 미공개 유지 결정은 이 요청으로 변경한다. 확정 소스 커밋에서 설치 EXE·무설치 ZIP·SHA256SUMS.txt를 다시 생성하고 공개 첨부 파일을 내려받아 검증한다. 공개 확인 전 README 다운로드는 1.8.2를 유지한다. 사용자 확인은 자동 Windows WPF·새 화면·설치 검증 완료를 뜻하지 않으며 CI 중단은 계속 유지한다.
+사용자가 비교 본문 복사와 문서 탭 메뉴 변경을 확인하고 커밋·푸시·릴리스 배포를 명시적으로 요청했다. 아래 미공개 유지 결정을 변경하고 [wText 1.9.0](https://github.com/parkhw328/wook-text/releases/tag/v1.9.0)을 최신 정식 릴리스로 공개했다. 소스·공개 다운로드는 **1.9.0**이다. 사용자 확인은 자동 Windows WPF·새 화면·설치 검증 완료를 뜻하지 않으며 CI 중단은 계속 유지한다.
+
+- 변경: 비교 결과의 줄 번호·변경 기호를 선택 불가 영역으로 분리하고 원문 본문 복사를 제공한다. 문서 탭 우클릭에서 열기·저장·다시 불러오기·파일 위치/경로 복사와 여러 탭 닫기를 제공하며 취소·저장 실패 시 중단한다.
+- 소스·바이너리 빌드 커밋과 태그 대상: `56da5a4cee7194d75bed9a410136beed184d6209` (`Fix comparison copying and add document tab actions`). 확정 커밋에서 다시 게시·패키징했고 앱·Core assembly 정보 버전에 같은 커밋을 확인했다. README·기능/배포 기록은 공개 확인 후 별도 문서 커밋으로 갱신한다.
+- 검증: 검토 때 검사한 코드·테스트·내장 설명서·도구 등 205개 입력 파일이 확정 소스와 일치한다. Linux Core **292개 중 286개 통과, 기존 환경 의존 실패 6개 동일**, 신규 비교/설명서 검사 **12개 전부 통과**와 앱·WPF 검사 프로젝트의 Windows 대상 Release 컴파일 **경고·오류 0개** 결과를 유지한다. 공개 빌드·패키지와 버전/커밋/내장 설명서는 다시 확인했다. 실제 Windows WPF·클립보드·IME·DPI·탐색기·새 화면·설치/업그레이드/제거 실행은 미검증이다.
+- 패키지: `artifacts/distribution/wText-1.9.0/` 및 공개 릴리스에 설치 EXE **436,929,350 bytes**, 무설치 ZIP **438,432,270 bytes**, `SHA256SUMS.txt`를 제공한다. Linux 교차 게시와 NSIS 3.13 생성이며 Windows 설치 성공을 뜻하지 않는다. ZIP CRC·802개 파일·WebView2 257개 원본 파일·PDFium/WebView2Loader·라이선스·CHANGELOG·내장 설명서와 버전 **1.9.0.0**을 확인했다.
+- 업로드 검증: 공개 첨부 3개를 다시 내려받아 크기·SHA-256과 체크섬 파일 원문을 로컬 배포본과 대조했다. GitHub asset digest도 전부 일치했다. EXE SHA-256은 `a4c130e43467236dc40112e5b2426d291e7a1cb4cd86576c691681037005d015`, ZIP은 `788119e67abefc8a9519ae032dddf01553cadb1402c7e4d64cd0ac6dc4ea5eb4`다. 최신 정식 공개 상태를 확인하고 README의 EXE·ZIP·체크섬 링크를 1.9.0으로 갱신했다.
+- 근거: `artifacts/verification/1.9.0/release/`의 `validation-reuse.json`, Core TRX·요약/기존 실패 대조, `publish.log`, `metadata-check.log`, `package-linux.log`, `source-manifest.json`, `package-verification.json`, `published-release.json`, `upload-verification.json`. 검토 당시 Windows 컴파일·formatter 로그는 상위 `1.9.0/`에 보존하며 공개 소스 확인 기록으로 연결한다. 공개 전 검토본의 크기·미커밋 소스 이력은 아래와 구분한다.
 
 ## 1.9.0 공개 전 로컬 검토 기록 (2026-12-01)
 
