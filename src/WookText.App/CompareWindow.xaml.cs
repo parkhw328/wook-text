@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -9,6 +10,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using DiffPlex.DiffBuilder.Model;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Editing;
+using ICSharpCode.AvalonEdit.Highlighting;
 using Microsoft.Win32;
 using WookText.Core;
 
@@ -20,6 +23,10 @@ public partial class CompareWindow : Window
     private readonly TextEditor _rightEditor;
     private readonly TextEditor _leftInput;
     private readonly TextEditor _rightInput;
+    private readonly DiffMargin _leftMargin;
+    private readonly DiffMargin _rightMargin;
+    private ComparisonText? _leftText;
+    private ComparisonText? _rightText;
     private readonly EditorPreferencesService _preferences;
     private readonly TextFileService _files = new();
     private LoadedTextFile? _left;
@@ -41,6 +48,19 @@ public partial class CompareWindow : Window
         _rightEditor = EditorFactory.Create(readOnly: true, _preferences.Current);
         _leftInput = EditorFactory.Create(preferences: _preferences.Current);
         _rightInput = EditorFactory.Create(preferences: _preferences.Current);
+        _leftMargin = new DiffMargin(_leftEditor);
+        _rightMargin = new DiffMargin(_rightEditor);
+        _leftEditor.TextArea.LeftMargins.Add(_leftMargin);
+        _rightEditor.TextArea.LeftMargins.Add(_rightMargin);
+        foreach (TextEditor editor in new[] { _leftEditor, _rightEditor })
+        {
+            editor.Options.CutCopyWholeLine = false;
+            DataObject.AddCopyingHandler(editor.TextArea, (_, e) => OnCopyResult(editor, e));
+            ContextMenu menu = new();
+            menu.Items.Add(new MenuItem { Header = "복사", Command = ApplicationCommands.Copy, CommandTarget = editor.TextArea, InputGestureText = "Ctrl+C" });
+            menu.Items.Add(new MenuItem { Header = "모두 선택", Command = ApplicationCommands.SelectAll, CommandTarget = editor.TextArea, InputGestureText = "Ctrl+A" });
+            editor.ContextMenu = menu;
+        }
         // Matching viewport heights keep aligned diff rows aligned at the bottom too.
         _leftEditor.HorizontalScrollBarVisibility = _rightEditor.HorizontalScrollBarVisibility = ScrollBarVisibility.Visible;
         InitializeComponent();
@@ -167,8 +187,12 @@ public partial class CompareWindow : Window
         {
             _leftEditor.TextArea.TextView.LineTransformers.Clear();
             _rightEditor.TextArea.TextView.LineTransformers.Clear();
-            _leftEditor.Text = string.Join('\n', result.Model.OldText.Lines.Select(DiffLineColorizer.Format));
-            _rightEditor.Text = string.Join('\n', result.Model.NewText.Lines.Select(DiffLineColorizer.Format));
+            _leftText = new ComparisonText(leftText, result.Model.OldText.Lines);
+            _rightText = new ComparisonText(rightText, result.Model.NewText.Lines);
+            _leftEditor.Text = _leftText.Text;
+            _rightEditor.Text = _rightText.Text;
+            _leftMargin.Update(result.Model.OldText.Lines);
+            _rightMargin.Update(result.Model.NewText.Lines);
             _leftEditor.TextArea.TextView.LineTransformers.Add(new DiffLineColorizer(result.Model.OldText.Lines));
             _rightEditor.TextArea.TextView.LineTransformers.Add(new DiffLineColorizer(result.Model.NewText.Lines));
         }
@@ -206,9 +230,31 @@ public partial class CompareWindow : Window
         if (!_updatingInputs) InvalidateComparison();
     }
 
+    private void OnCopyResult(TextEditor editor, DataObjectCopyingEventArgs e)
+    {
+        ComparisonText? content = editor == _leftEditor ? _leftText : _rightText;
+        if (Result is null || content is null || editor.TextArea.Selection.IsEmpty) { e.CancelCommand(); return; }
+        string text;
+        if (editor.TextArea.Selection is RectangleSelection rectangle)
+        {
+            IReadOnlyList<DiffPiece> pieces = editor == _leftEditor ? Result.Model.OldText.Lines : Result.Model.NewText.Lines;
+            text = string.Join(Environment.NewLine, rectangle.Segments
+                .Where(segment => pieces[editor.Document.GetLineByOffset(segment.StartOffset).LineNumber - 1].Type != ChangeType.Imaginary)
+                .Select(segment => editor.Document.GetText(segment)));
+        }
+        else text = content.GetSelectedText(editor.SelectionStart, editor.SelectionLength);
+        if (text.Length == 0) { e.CancelCommand(); return; }
+        e.DataObject.SetData(DataFormats.UnicodeText, text);
+        e.DataObject.SetData(DataFormats.Text, text);
+        e.DataObject.SetData(DataFormats.StringFormat, text);
+        // Rich-text paste must contain the same original text, without alignment-only rows.
+        if (e.DataObject is DataObject data) HtmlClipboard.SetHtml(data, "<pre>" + WebUtility.HtmlEncode(text) + "</pre>");
+    }
+
     private void InvalidateComparison()
     {
         Result = null;
+        _leftText = _rightText = null;
         _changeLines.Clear();
         _changeIndex = -1;
         InputTab.IsSelected = true;

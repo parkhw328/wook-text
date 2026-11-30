@@ -6,7 +6,6 @@ namespace WookText.App;
 
 public sealed class DiffLineColorizer(IReadOnlyList<DiffPiece> pieces) : DocumentColorizingTransformer
 {
-    public const int PrefixLength = 9;
     protected override void ColorizeLine(DocumentLine line)
     {
         if (line.LineNumber > pieces.Count) return;
@@ -23,9 +22,7 @@ public sealed class DiffLineColorizer(IReadOnlyList<DiffPiece> pieces) : Documen
             ChangeLinePart(line.Offset, line.EndOffset, element => element.TextRunProperties.SetBackgroundBrush(EditorFactory.Brush(background)));
         if (piece.Type == ChangeType.Modified)
             ChangeLinePart(line.Offset, line.EndOffset, element => element.TextRunProperties.SetForegroundBrush(EditorFactory.Brush("#FFF4CF")));
-        ChangeLinePart(line.Offset, Math.Min(line.EndOffset, line.Offset + PrefixLength),
-            element => element.TextRunProperties.SetForegroundBrush(EditorFactory.Brush(piece.Type == ChangeType.Modified ? "#F4D66A" : "#9BA6B8")));
-        int offset = line.Offset + PrefixLength;
+        int offset = line.Offset;
         foreach (DiffPiece subpiece in piece.SubPieces)
         {
             // DiffPlex uses null text for imaginary word-alignment pieces.
@@ -38,11 +35,5 @@ public sealed class DiffLineColorizer(IReadOnlyList<DiffPiece> pieces) : Documen
                 });
             offset = end;
         }
-    }
-
-    public static string Format(DiffPiece piece)
-    {
-        string marker = piece.Type switch { ChangeType.Inserted => "+", ChangeType.Deleted => "−", ChangeType.Modified => "~", _ => " " };
-        return $"{piece.Position?.ToString().PadLeft(5) ?? "     "}  {marker} {piece.Text}";
     }
 }

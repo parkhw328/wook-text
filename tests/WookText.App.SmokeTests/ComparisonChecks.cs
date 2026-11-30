@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Editing;
 using WookText.App;
 using WookText.Core;
 
@@ -25,6 +26,7 @@ internal static class ComparisonChecks
         try
         {
             await Inputs_PasteEditAndSwap_CompareWithoutFilesAsync(window, output);
+            await Copy_AlignedResults_ExcludesAnnotationsAsync(window, preferences, output);
             await window.CompareFilesAsync(leftPath, rightPath);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             await Scroll_BothPanes_KeepLatestPositionAsync(window, output);
@@ -33,6 +35,67 @@ internal static class ComparisonChecks
         finally { window.Close(); }
         await Drop_EditorSurface_OpensFileWithoutChangingBufferAsync(preferences, leftPath);
         Console.WriteLine("PASS: comparison paste/edit/undo, empty and mixed inputs, swaps, limits, file-drop routing, atomic failures, and stable bidirectional scrolling.");
+    }
+
+    private static async Task Copy_AlignedResults_ExcludesAnnotationsAsync(CompareWindow window, EditorPreferencesService preferences, string output)
+    {
+        TextEditor leftInput = Editor(window, "LeftInputHost");
+        TextEditor rightInput = Editor(window, "RightInputHost");
+        TextEditor left = Editor(window, "LeftHost");
+        TextEditor right = Editor(window, "RightHost");
+        const string source = "alpha\r\n\r\n\t+123 한글🙂\r\n− keep this\r\nlast\r\n";
+        const string modified = "before\nalpha\n\ninserted\n\t+123 한글🙂\n− keep this\nlast\n";
+        leftInput.Text = source;
+        rightInput.Text = modified;
+        await window.CompareTextAsync();
+        await SettleAsync();
+        IDataObject? previous = Clipboard.GetDataObject();
+        string? lastCopied = null;
+        try
+        {
+            foreach ((TextEditor editor, string expected) in new[] { (left, source), (right, modified) })
+            {
+                Check(editor.TextArea.LeftMargins.OfType<DiffMargin>().Single() is { IsHitTestVisible: false },
+                    "Diff labels must be outside the selectable document.");
+                editor.SelectAll();
+                editor.TextArea.Focus();
+                ApplicationCommands.Copy.Execute(null, editor.TextArea);
+                lastCopied = Clipboard.GetText();
+                Check(lastCopied == expected, "Copy all must preserve exact source text and newlines, without metadata or imaginary rows.");
+                Check(Clipboard.GetData(DataFormats.Html) is string html && !html.Contains("    1  "),
+                    "Rich-text copying must also exclude diff labels.");
+                int start = editor.Text.IndexOf("+123", StringComparison.Ordinal);
+                editor.Select(start, "+123 한글🙂".Length);
+                MenuItem copy = editor.ContextMenu.Items.OfType<MenuItem>().Single(item => item.Command == ApplicationCommands.Copy);
+                Check(copy.CommandTarget == editor.TextArea, "Context-menu copy must use its own result pane.");
+                ((RoutedCommand)copy.Command).Execute(null, copy.CommandTarget);
+                lastCopied = Clipboard.GetText();
+                Check(lastCopied == "+123 한글🙂", "Partial copying must keep genuine leading signs, numbers and Unicode.");
+            }
+            left.TextArea.Selection = new RectangleSelection(left.TextArea, new TextViewPosition(2, 1), new TextViewPosition(5, 3));
+            ApplicationCommands.Copy.Execute(null, left.TextArea);
+            lastCopied = Clipboard.GetText();
+            Check(lastCopied is not null && lastCopied.StartsWith("al\r\n\r\n", StringComparison.Ordinal) &&
+                Clipboard.ContainsData(RectangleSelection.RectangularSelectionDataType),
+                "Rectangle copy must preserve real empty rows and the block format while excluding imaginary rows.");
+            left.SelectAll();
+            EditorPreferences before = preferences.Current;
+            preferences.Update(before with { FontSize = before.FontSize + 1, ShowLineNumbers = false });
+            await SettleAsync();
+            Check(left.TextArea.LeftMargins.OfType<DiffMargin>().Count() == 1 && left.Text.Contains("+123 한글🙂"),
+                "Font and line-number preferences must preserve the custom margin and source text.");
+            preferences.Update(before);
+            await Program.RenderAsync(window, Path.Combine(output, "comparison-copy.png"), 1240, 780);
+            Check(leftInput.Text == source && rightInput.Text == modified, "Copying must not alter either comparison input.");
+        }
+        finally
+        {
+            if (lastCopied is not null && Clipboard.ContainsText() && Clipboard.GetText() == lastCopied)
+            {
+                if (previous is null) Clipboard.Clear();
+                else Clipboard.SetDataObject(previous, true);
+            }
+        }
     }
 
     private static async Task Scroll_BothPanes_KeepLatestPositionAsync(CompareWindow window, string output)

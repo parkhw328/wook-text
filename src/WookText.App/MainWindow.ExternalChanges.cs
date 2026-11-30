@@ -94,9 +94,12 @@ public partial class MainWindow
         finally { _checkingFiles = false; }
     }
 
-    private async Task ReloadActiveDocumentAsync()
+    private Task ReloadActiveDocumentAsync() => ActiveTab is { } document ? ReloadDocumentAsync(document) : Task.CompletedTask;
+
+    private async Task ReloadDocumentAsync(EditorDocument target)
     {
-        if (ActiveTab is { PdfView: { }, FilePath: { } pdfPath } pdfDocument)
+        if (!Documents.Contains(target)) return;
+        if (target is { PdfView: { }, FilePath: { } pdfPath } pdfDocument)
         {
             if (pdfDocument.IsModified && ShowExternalChange(new("PDF를 다시 불러올까요?", "현재 수정 내용을 버리고 디스크의 PDF를 불러옵니다.", "계속 편집", "수정 버리고 다시 불러오기", "취소", pdfDocument.Name, pdfPath, Kind: AppDialogKind.Warning)) != AppDialogResult.Secondary) return;
             LoadedPdfFile loaded = await PdfFileService.ReadAsync(pdfPath);
@@ -104,7 +107,7 @@ public partial class MainWindow
             pdfDocument.LoadPdf(loaded, info, page: pdfDocument.PdfView.PageIndex, zoom: pdfDocument.PdfView.Zoom);
             _fileNotices.Remove(pdfDocument.SessionId); return;
         }
-        if (ActiveDocument is not { FilePath: { } path } document) return;
+        if (target is not { IsPdf: false, FilePath: { } path } document) return;
         if (document.Editor.IsModified && ShowExternalChange(new(
             "파일을 다시 불러올까요?", "현재 수정 내용을 버리고 디스크의 파일을 다시 불러옵니다.",
             "계속 편집", "수정 버리고 다시 불러오기", "취소", document.Name, path,

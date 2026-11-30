@@ -348,9 +348,9 @@ public partial class MainWindow : Window
         return choice == MessageBoxResult.No || choice == MessageBoxResult.Yes && await SaveDocumentAsync(document);
     }
 
-    private async Task CloseDocumentAsync(EditorDocument document)
+    private async Task<bool> CloseDocumentAsync(EditorDocument document)
     {
-        if (!await ConfirmCloseAsync(document)) return;
+        if (!Documents.Contains(document) || !await ConfirmCloseAsync(document)) return false;
         int index = Documents.IndexOf(document);
         EditorDocument? previous = ActiveTab;
         Documents.Remove(document);
@@ -366,6 +366,7 @@ public partial class MainWindow : Window
         SessionChanged();
         // Persist explicit tab removal now, so a discarded buffer cannot return after a restart.
         await _session.FlushAsync(_preferences.Current.RememberSession);
+        return true;
     }
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)

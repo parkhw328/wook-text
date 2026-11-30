@@ -165,6 +165,13 @@
           </StackPanel>
         </Border>
         <TabControl x:Name="DocumentTabs" Grid.Row="1" ItemsSource="{Binding Documents}" SelectionChanged="OnTabChanged">
+          <TabControl.ItemContainerStyle>
+            <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+              <Setter Property="ContextMenu"><Setter.Value><ContextMenu /></Setter.Value></Setter>
+              <EventSetter Event="PreviewMouseRightButtonDown" Handler="OnDocumentTabRightClick" />
+              <EventSetter Event="ContextMenuOpening" Handler="OnDocumentTabContextMenu" />
+            </Style>
+          </TabControl.ItemContainerStyle>
           <TabControl.ItemTemplate>
             <DataTemplate>
               <StackPanel Orientation="Horizontal" ToolTip="{Binding Location}">

@@ -72,6 +72,7 @@ internal static class Program
         document.Editor.Undo();
 
         await NewDocumentFocusChecks.RunAsync(window, output);
+        await DocumentTabChecks.RunAsync(output);
         await SearchFocusChecks.RunAsync(window, output);
         await SearchLinkedEditingChecks.RunAsync(window, output);
         ApplicationCommands.Find.Execute(null, window);

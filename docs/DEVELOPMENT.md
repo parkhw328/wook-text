@@ -74,6 +74,21 @@ Linux에서도 README·변경 이력·화면·릴리스 설명을 같은 기준�
 
 커밋은 `Add encoding preservation tests`처럼 변경 의도가 드러나는 짧은 명령형으로 작성합니다. PR에는 관련 요구사항, 검증 결과, UI 변경 화면을 포함하세요.
 
+## 비교 복사와 문서 탭 메뉴 (1.9.0)
+
+`ComparisonText`는 좌우 정렬 본문과 원문 위치의 대응을 유지한다. 표시에는 LF를 사용하지만 일반 선택 복사는 실제 입력의 CRLF/LF/CR을 복원하고 가상 행을 제외한다. `DiffMargin`은 원문 줄 번호·변경 기호를 선택할 수 없는 AvalonEdit 여백에 그리며 `DiffLineColorizer`는 접두어 없는 본문을 강조한다. `CompareWindow`의 Copying 이벤트는 텍스트와 HTML에 동일한 원문을 담고 직사각형 블록 형식과 실제 빈 행을 유지한다. 입력 본문과 실행 취소는 변경하지 않는다.
+
+`MainWindow.DocumentTabs.cs`는 문서 탭의 메뉴 구성과 대상 문서 캡처를 담당한다. 저장·다시 불러오기·개별 닫기를 재사용하고 여러 탭 닫기는 순서대로 처리해 취소/저장 실패 시 중단한다. `WindowsFileLocation`은 파일이 있으면 Explorer `/select` 인수를 만들고 없으면 기존 상위 폴더로 연결한다. 새 디렉터리·외부 의존성은 추가하지 않았다.
+
+`ComparisonTextTests`와 설명서 검색은 Linux에서도 실행한다. WPF의 `ComparisonChecks`는 양쪽 전체/부분/직사각형 실제 클립보드, 표시 영역·원문·글꼴 변경과 `comparison-copy.png`를, `DocumentTabChecks`는 실제 라우팅 이벤트·메뉴 동작·저장 취소/충돌·경로 복사·Explorer 인수와 `document-tab-menu.png`를 검사한다. PDF 검사에도 공통 탭 메뉴를 포함한다. Explorer 인수 검사는 Windows 탐색기 프로세스를 직접 실행하지 않으므로 실제 파일 선택·UNC 경로·DPI/마우스 조작은 별도 Windows 검증 대상이다.
+
+```bash
+.tools/dotnet-linux/dotnet test tests/WookText.Core.Tests -c Release -p:RestoreLockedMode=true
+.tools/dotnet-linux/dotnet build tests/WookText.App.SmokeTests -c Release -p:EnableWindowsTargeting=true -p:RestoreLockedMode=true
+```
+
+Windows 실행은 기존 `scripts/build.ps1`을 사용하고 성공한 실제 화면만 `scripts/update-screenshots.ps1`로 반영한다. 고정 AvalonEdit 6.3.1의 [여백 렌더링](https://github.com/icsharpcode/AvalonEdit/blob/v6.3.1/ICSharpCode.AvalonEdit/Editing/LineNumberMargin.cs)과 [복사 이벤트](https://github.com/icsharpcode/AvalonEdit/blob/v6.3.1/ICSharpCode.AvalonEdit/Editing/EditingCommandHandler.cs) 경로를 확인했다. 실제 Windows 실행 결과와 Linux 교차 컴파일은 구분하며 CI 중단을 유지한다.
+
 ## 미니맵·블록 편집 검증 (1.6.0)
 
 `EditorDocument.View`는 본문과 `EditorMinimap`을 함께 배치한다. 미니맵은 문서·크기 변경 때만 표본 그림을 다시 만들고 스크롤·커서는 덧그린다. 탭 언로드 시 이벤트 구독을 해제한다. `EditorEditing`은 블록 클립보드와 줄 편집, `MainWindow.Editing.cs`는 명령·메뉴·본문 전용 단축키 연결을 담당한다.

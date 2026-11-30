@@ -37,6 +37,10 @@ internal static class PdfPreviewChecks
         Check(pdf.Info.PageCount == 2, "Both PDF pages must be available.");
         await window.OpenFileAsync(pdfPath);
         Check(window.Documents.Count == 1, "Opening the same PDF must reuse its tab.");
+        ContextMenu tabMenu = DocumentTabChecks.OpenMenu(window, tab);
+        foreach (string header in new[] { "저장", "다른 이름으로 저장…", "파일 다시 불러오기", "파일 위치 열기", "탭 닫기" })
+            Check(tabMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, header)).IsEnabled,
+                "PDF tabs must expose the shared file and close menu after loading.");
         ApplicationCommands.Find.Execute(null, window);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(Keyboard.FocusedElement is TextBox, "PDF find must focus its own search field.");

@@ -34,6 +34,8 @@ public sealed class UserGuideTests
     [InlineData("한도", "지원 범위")]
     [InlineData("대용량", "대용량 텍스트")]
     [InlineData("Ctrl+G", "줄로 이동")]
+    [InlineData("파일 위치 열기", "문서 탭")]
+    [InlineData("원문만 복사", "비교")]
     public void Search_FeatureOrShortcut_FindsRelevantTopic(string query, string title)
     {
         Assert.Contains(UserGuide.Search(query), topic => topic.Title.Contains(title, StringComparison.Ordinal));
