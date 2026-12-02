@@ -74,6 +74,23 @@ Linux에서도 README·변경 이력·화면·릴리스 설명을 같은 기준�
 
 커밋은 `Add encoding preservation tests`처럼 변경 의도가 드러나는 짧은 명령형으로 작성합니다. PR에는 관련 요구사항, 검증 결과, UI 변경 화면을 포함하세요.
 
+## 검색 응답성 재현과 검증 (1.9.1)
+
+`MainWindow.Search.cs`는 150ms 유휴 후 AvalonEdit 불변 스냅샷에서 `ChunkedTextSearch.FindAll`을 백그라운드로 실행한다. UI에서 `Editor.Text`를 읽지 않고 청크·취소와 10,000개 결과 한도를 적용한다. 스냅샷의 rope를 작업별 재사용 문자 배열에 직접 복사하고 Span으로 찾으므로 큰 로그의 전체 스캔도 청크마다 문자열을 할당하지 않는다. 버퍼는 최대 256 KiB이며 완료/취소/예외 때 지워 풀에 반환한다. 문서 객체/버전·검색어·대소문자 조건이 같은 결과만 캐시해 이전/다음은 이진 탐색, 일괄 편집은 완전한 목록을 재사용한다. 검색 중·한도 초과·기존 대용량 모드의 이동은 전체 목록 없이 `ChunkedTextSearch.Find`를 사용한다. `MainWindow.LargeFiles.cs`는 창 전체 파일 읽기 예산만 담당한다.
+
+기존 `SearchMatchColorizer`는 일치마다 `ChangeLinePart`를 호출했다. 고정 AvalonEdit 6.3.1의 [ColorizingTransformer](https://github.com/icsharpcode/AvalonEdit/blob/v6.3.1/ICSharpCode.AvalonEdit/Rendering/ColorizingTransformer.cs)는 이때 요소 목록 앞에서 순회하고 분할하므로 한 줄의 결과가 많을수록 반복 순회가 커진다. 새 `SearchMatchRenderer`는 기존 글자 레이아웃을 유지하고 Selection 배경 레이어만 무효화한다. 보이는 세로/가로 범위의 결과를 이진 탐색하며 한 번에 최대 2,000개를 그린다. 문서 버전·실행 취소·기존 구문 글자색은 변경하지 않는다.
+
+재현 fixture는 `ChunkedTextSearchTests.FindAll_DenseSingleLineJson_StopsBeforeReadingWholeBuffer`의 객체 20만 개 한 줄 JSON과 `Find_TwoMillionLogLines_FindsEndAndWrapsWithBoundedReads`의 가상 200만 줄이다. 이전 `TextAnalysis.FindAll`과 같은 비중첩 일반 문자열 결과를 비교하고 Unicode/CRLF 청크 경계, 정확히 10,000개와 초과, 스캔 중 취소, 캐시 이동 경계를 확인한다. `SearchEditSession.FromMatches`는 완전한 결과를 복사하고 정렬·겹침을 검증한다.
+
+```bash
+.tools/dotnet-linux/dotnet test tests/WookText.Core.Tests -c Release -p:RestoreLockedMode=true --filter 'FullyQualifiedName~ChunkedTextSearchTests|FullyQualifiedName~SearchEditSessionTests|FullyQualifiedName~TextAnalysisTests|FullyQualifiedName~UserGuideTests'
+.tools/dotnet-linux/dotnet build tests/WookText.App.SmokeTests -c Release -p:EnableWindowsTargeting=true -p:RestoreLockedMode=true
+```
+
+`SearchPerformanceChecks`는 Windows에서 실제 클립보드로 한 줄 JSON을 붙여넣고 입력 우선순위 작업 처리, 원래 VisualLine 재사용, 결과 한도·일괄 편집 보호, 빠른 조건 변경·탭/편집/닫기 취소, 가로 이동과 실행 취소 보존을 검사한다. 실제 200만 줄 파일을 생성해 마지막 항목 검색 중 UI heartbeat도 확인한다. 기존 `scripts/build.ps1`에 포함되며 `search-large-json.png`·`search-million-line-log.png`를 생성한다. 실제 Windows 검사 성공 후에만 `scripts/update-screenshots.ps1`로 문서에 반영한다.
+
+Linux 비UI 측정은 `artifacts/verification/1.9.1/search-repro/`에서 고정 AvalonEdit의 실제 `TextDocument`·스냅샷으로 실행했고 결과는 `search-repro-pooled.log`에 있다. 5,200,014자 한 줄 JSON에서 따옴표 검색은 이전 1,200,002개 결과/37,577,944 bytes 할당, 변경 후 집계 10,000개/131,624 bytes 할당이었다. 200만 줄(43,999,992자) 로그의 끝 항목도 찾았으며 기존 청크 문자열 경로 176,076,392 bytes에서 버퍼 풀 재사용 경로 192 bytes의 추가 할당으로 줄었다. 이는 예약된 버퍼나 전체 문서 메모리를 포함하지 않는 작업 중 추가 할당이다. 전체 Windows 렌더링 시간이나 체감 개선률이 아니며, 드문 검색어의 전체 스캔은 여전히 본문 길이에 비례한다. 측정용 직접 assembly 참조의 WindowsBase/플랫폼 경고는 로그에 보존했고 실제 앱·WPF 검사 프로젝트의 교차 컴파일 결과와 구분한다. 새 의존성·디렉터리는 추가하지 않았다.
+
 ## 비교 복사와 문서 탭 메뉴 (1.9.0)
 
 `ComparisonText`는 좌우 정렬 본문과 원문 위치의 대응을 유지한다. 표시에는 LF를 사용하지만 일반 선택 복사는 실제 입력의 CRLF/LF/CR을 복원하고 가상 행을 제외한다. `DiffMargin`은 원문 줄 번호·변경 기호를 선택할 수 없는 AvalonEdit 여백에 그리며 `DiffLineColorizer`는 접두어 없는 본문을 강조한다. `CompareWindow`의 Copying 이벤트는 텍스트와 HTML에 동일한 원문을 담고 직사각형 블록 형식과 실제 빈 행을 유지한다. 입력 본문과 실행 취소는 변경하지 않는다.
@@ -145,7 +162,7 @@ PDF 세션 복원은 네이티브 검사보다 버퍼·탭 복구가 먼저다. 
 
 `LargeFilePolicy`는 파일/문자/행 한도와 자동 보호 기준을, `TextFileService.ReadChunks`는 엄격한 디코더·청크별 검사·해시를 관리한다. 기존 문자열 API는 작은 입력/비교용으로 유지하며 앱은 `EditorFileLoader`를 사용한다. 로더는 작업 스레드에서 실행 취소를 끈 `TextDocument`에 청크를 넣고 완성 후 소유권을 UI 스레드로 옮긴다. 저장에는 `CreateSnapshot().CreateReader`를 전달하며 스냅샷의 `.Text`를 만들지 않는다. 임시 파일에 전체 인코딩을 마친 뒤에만 해시 확인·원본 교체를 수행한다.
 
-`EditorDocument`는 본문 변경 시 길이/행 개수로 대용량 모드 진입을 판단하고 미리보기·분석·표시 기능을 제한한다. 미리보기는 자체 한도를 넘기면 본문 복사 전에 닫는다. 일반 들여쓰기 감지는 처음 64 KiB 문자 표본으로 제한한다. `MainWindow.LargeFiles.cs`는 창 전체 읽기 예산과 취소 가능한 청크 검색을 담당한다. 대용량 본문은 체크포인트에서 제외하고 세션 형식 3에 `ReopenFromDisk` 경로만 기록한다. 종료 시 큰 미저장 탭을 확인하고 작은 미저장 탭의 기존 보관 동작은 유지한다.
+`EditorDocument`는 본문 변경 시 길이/행 개수로 대용량 모드 진입을 판단하고 미리보기·분석·표시 기능을 제한한다. 미리보기는 자체 한도를 넘기면 본문 복사 전에 닫는다. 일반 들여쓰기 감지는 처음 64 KiB 문자 표본으로 제한한다. `MainWindow.LargeFiles.cs`는 창 전체 읽기 예산을 담당하고, 1.9.1부터 취소 가능한 청크 검색은 `MainWindow.Search.cs`에서 일반 문서와 함께 관리한다. 대용량 본문은 체크포인트에서 제외하고 세션 형식 3에 `ReopenFromDisk` 경로만 기록한다. 종료 시 큰 미저장 탭을 확인하고 작은 미저장 탭의 기존 보관 동작은 유지한다.
 
 `LargeFileTests`는 약 100 MiB 로그를 직접 생성해 청크 읽기/저장 해시, 인코딩·CRLF·서로게이트 경계, 취소/한도를 검사한다. `ChunkedTextSearchTests`는 청크 경계·역방향·순환·조밀한 일치에서 단일 결과만 찾는지 확인한다. `LargeFileChecks`는 Windows WPF에서 약 100 MiB 파일 열기 중 dispatcher heartbeat, 설정 변경 후 제한 유지, 검색·저장/취소/버리기·재실행과 `large-file.png`를 검사한다. 프로세스 peak working set은 전체 검사 프로세스의 누적값이므로 단일 파일의 메모리라고 해석하지 않는다.
 

@@ -17,6 +17,16 @@ public sealed class SearchEditSession
     public static SearchEditSession Create(string text, string query, bool matchCase) =>
         new(TextAnalysis.FindAll(text, query, matchCase).ToArray(), query.Length);
 
+    public static SearchEditSession FromMatches(IReadOnlyList<int> offsets, int matchLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(matchLength);
+        int[] copy = offsets.ToArray();
+        for (int i = 0; i < copy.Length; i++)
+            if (copy[i] < 0 || (i > 0 && (long)copy[i - 1] + matchLength > copy[i]))
+                throw new ArgumentException("Search matches must be ordered and non-overlapping.", nameof(offsets));
+        return new(copy, matchLength);
+    }
+
     public int FindTarget(int start, int length, int preferredIndex)
     {
         bool Contains(int index) => index >= 0 && index < Offsets.Count && start >= Offsets[index]

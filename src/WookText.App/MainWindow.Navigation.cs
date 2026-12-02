@@ -8,7 +8,7 @@ public partial class MainWindow
     {
         if (ActiveDocument is not { } document) return;
         EndLinkedEditing();
-        CancelLargeSearch();
+        CancelSearchNavigation();
         document.CancelPendingScroll();
         var editor = document.Editor;
         var buffer = editor.Document;

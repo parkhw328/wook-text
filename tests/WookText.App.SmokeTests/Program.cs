@@ -75,15 +75,18 @@ internal static class Program
         await DocumentTabChecks.RunAsync(output);
         await SearchFocusChecks.RunAsync(window, output);
         await SearchLinkedEditingChecks.RunAsync(window, output);
+        await SearchPerformanceChecks.RunAsync(output);
         ApplicationCommands.Find.Execute(null, window);
         TextBox find = (TextBox)window.FindName("FindBox");
         find.Text = "한국어";
+        await window.SearchCompletion;
         Button next = Descendants<Button>((DependencyObject)window.Content).Single(b => Equals(b.Content, "다음 찾기"));
         next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(document.Editor.SelectedText == "한국어", "Find must select the matching Korean text.");
 
         ApplicationCommands.Replace.Execute(null, window);
         find.Text = "wText";
+        await window.SearchCompletion;
         ((TextBox)window.FindName("ReplaceBox")).Text = "wText test";
         Button replace = Descendants<Button>((DependencyObject)window.Content).Single(b => Equals(b.Content, "모두 바꾸기"));
         replace.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

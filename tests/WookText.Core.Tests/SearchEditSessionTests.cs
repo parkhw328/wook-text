@@ -2,6 +2,25 @@ namespace WookText.Core.Tests;
 
 public sealed class SearchEditSessionTests
 {
+    [Fact]
+    public void FromMatches_CachedResults_CopiesTargetsAndSupportsEditing()
+    {
+        List<int> offsets = [0, 4, 8];
+        SearchEditSession session = SearchEditSession.FromMatches(offsets, 3);
+        offsets.Clear();
+        SearchEditChange change = session.Replace(0, 3, "value");
+        Assert.Equal(new[] { 0, 6, 12 }, change.Session.Offsets);
+        Assert.Equal(new[] { 8, 4, 0 }, change.Replacements.Select(edit => edit.Offset));
+    }
+
+    [Theory]
+    [InlineData(new[] { -1 }, 1)]
+    [InlineData(new[] { 2, 1 }, 1)]
+    [InlineData(new[] { 0, 1 }, 2)]
+    [InlineData(new[] { 0, 0 }, 1)]
+    public void FromMatches_InvalidTargets_RejectsUnsafeBulkEdits(int[] offsets, int length) =>
+        Assert.Throws<ArgumentException>(() => SearchEditSession.FromMatches(offsets, length));
+
     private static string Apply(string text, SearchEditChange change)
     {
         foreach (TextReplacement edit in change.Replacements)

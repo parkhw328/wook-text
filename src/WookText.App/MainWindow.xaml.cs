@@ -17,9 +17,6 @@ namespace WookText.App;
 public partial class MainWindow : Window
 {
     private readonly TextFileService _files = new();
-    private readonly SearchMatchColorizer _searchHighlight = new();
-    private TextEditor? _searchEditor;
-    private SearchLinkedEditor? _linkedEditor;
     private int _untitledCount;
     private bool _busy;
     private bool _allowClose;
@@ -88,7 +85,7 @@ public partial class MainWindow : Window
         Bind(EditorCommands.GoToLine, () => { ShowGoToLine(); return Task.CompletedTask; });
         PreviewKeyDown += OnWindowKeyDown;
         _preferences.Changed += OnPreferencesChanged;
-        Closed += (_, _) => { _closed = true; CancelLargeSearch(); _fileCheckTimer.Stop(); _linkedEditor?.Dispose(); WorkspaceExplorer.Dispose(); _session.Dispose(); _preferences.Changed -= OnPreferencesChanged; foreach (EditorDocument document in Documents) document.Dispose(); };
+        Closed += (_, _) => { _closed = true; CancelSearch(); _fileCheckTimer.Stop(); _linkedEditor?.Dispose(); WorkspaceExplorer.Dispose(); _session.Dispose(); _preferences.Changed -= OnPreferencesChanged; foreach (EditorDocument document in Documents) document.Dispose(); };
         Loaded += async (_, _) => { await InitializeSessionAsync(); _fileCheckTimer.Start(); };
         _fileCheckTimer.Tick += async (_, _) =>
         {
@@ -136,9 +133,19 @@ public partial class MainWindow : Window
     {
         EditorDocument document = new(name, _preferences);
         InstallEditingShortcuts(document.Editor);
-        document.Editor.TextArea.Caret.PositionChanged += (_, _) => { UpdateStatus(); SessionChanged(); };
+        document.Editor.TextArea.Caret.PositionChanged += (_, _) =>
+        {
+            if (ActiveDocument == document && !_selectingSearchResult) CancelSearchNavigation();
+            UpdateStatus();
+            SessionChanged();
+        };
         document.Editor.TextChanged += (_, _) => { UpdateStatus(); SessionChanged(); if (ActiveDocument == document) RefreshSearch(); };
-        document.Editor.TextArea.SelectionChanged += (_, _) => { if (ActiveDocument == document) UpdateSearchSummary(); };
+        document.Editor.TextArea.SelectionChanged += (_, _) =>
+        {
+            if (ActiveDocument != document) return;
+            if (!_selectingSearchResult) CancelSearchNavigation();
+            UpdateSearchSummary();
+        };
         document.PropertyChanged += (_, _) => { UpdateStatus(); WorkspaceExplorer.Workspace.MarkActive(ActiveTab?.FilePath); SessionChanged(); };
         Documents.Add(document);
         DocumentTabs.SelectedItem = document;
@@ -480,145 +487,6 @@ public partial class MainWindow : Window
             else if (directory && WorkspaceFiles.IsWithin(before, path)) document.RetargetPath(Path.Combine(after, Path.GetRelativePath(before, path)));
         }
         WorkspaceExplorer.Workspace.MarkActive(ActiveTab?.FilePath);
-    }
-
-    private void ShowSearch(bool replace)
-    {
-        EndLinkedEditing();
-        SearchPanel.Visibility = Visibility.Visible;
-        ReplacePanel.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
-        RefreshSearch();
-        if (ActiveDocument?.Editor is { SelectionLength: > 0 and <= 4096 } selection && selection.SelectedText is { } selected && !selected.Contains('\n')) FindBox.Text = selected;
-        // RunAsync disables Root while executing the command. Wait for it to
-        // re-enable the controls and for menu dismissal/layout to finish.
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-        {
-            if (!IsVisible || !SearchPanel.IsVisible || !FindBox.IsEnabled) return;
-            FindBox.Focus();
-            FindBox.SelectAll();
-        });
-    }
-
-    private void OnSearchTextChanged(object sender, TextChangedEventArgs e) { EndLinkedEditing(); RefreshSearch(); }
-    private void OnSearchOptionsChanged(object sender, RoutedEventArgs e) { EndLinkedEditing(); RefreshSearch(); }
-    private void OnToggleReplace(object sender, RoutedEventArgs e) =>
-        ReplacePanel.Visibility = ReplacePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-
-    private void OnEditAllMatchesChecked(object sender, RoutedEventArgs e)
-    {
-        if (ActiveDocument is not { IsLargeFile: false } document) { EndLinkedEditing(); return; }
-        TextEditor editor = document.Editor;
-        SearchEditSession session = SearchEditSession.Create(editor.Text, FindBox.Text, MatchCase.IsChecked == true);
-        if (session.Offsets.Count == 0)
-        {
-            EndLinkedEditing();
-            Status.Text = "먼저 찾을 내용을 입력해 검색 결과를 만드세요.";
-            return;
-        }
-        _linkedEditor = new SearchLinkedEditor(editor, session);
-        _linkedEditor.Updated += RefreshSearch;
-        _linkedEditor.Ended += () => { EndLinkedEditing(); Status.Text = "검색 결과 동시 편집을 종료했습니다."; };
-        _linkedEditor.Warning += message => Status.Text = message;
-        RefreshSearch();
-        Status.Text = $"{session.Offsets.Count:N0}개 항목 동시 편집 · 본문에 입력하세요. Esc로 해제합니다.";
-    }
-
-    private void OnEditAllMatchesUnchecked(object sender, RoutedEventArgs e) => EndLinkedEditing();
-
-    private void EndLinkedEditing()
-    {
-        bool wasEditing = _linkedEditor is not null;
-        _linkedEditor?.Dispose();
-        _linkedEditor = null;
-        if (EditAllMatches?.IsChecked == true) EditAllMatches.IsChecked = false;
-        if (wasEditing) RefreshSearch();
-    }
-
-    private void RefreshSearch()
-    {
-        if (SearchSummary is null || DocumentTabs is null) return;
-        CancelLargeSearch();
-        bool large = ActiveDocument?.IsLargeFile == true;
-        if (large && _linkedEditor is not null) EndLinkedEditing();
-        EditAllMatches.IsEnabled = ReplaceAllButton.IsEnabled = !large;
-        TextEditor? editor = SearchPanel.Visibility == Visibility.Visible ? ActiveDocument?.Editor : null;
-        if (_searchEditor != editor)
-        {
-            if (_searchEditor is not null)
-            {
-                _searchEditor.TextArea.TextView.LineTransformers.Remove(_searchHighlight);
-                _searchEditor.TextArea.TextView.BackgroundRenderers.Remove(_searchHighlight);
-                _searchEditor.TextArea.TextView.Redraw();
-            }
-            _searchEditor = editor;
-            editor?.TextArea.TextView.LineTransformers.Add(_searchHighlight);
-            editor?.TextArea.TextView.BackgroundRenderers.Add(_searchHighlight);
-        }
-        _searchHighlight.MatchLength = _linkedEditor?.Session.MatchLength ?? FindBox.Text.Length;
-        _searchHighlight.Offsets = _linkedEditor?.Session.Offsets.ToList()
-            ?? (editor is null || large || FindBox.Text.Length == 0 ? [] : TextAnalysis.FindAll(editor.Text, FindBox.Text, MatchCase.IsChecked == true));
-        editor?.TextArea.TextView.Redraw();
-        UpdateSearchSummary();
-    }
-
-    private void UpdateSearchSummary()
-    {
-        if (SearchSummary is null) return;
-        if (_linkedEditor is not null)
-        {
-            SearchSummary.Text = $"{_linkedEditor.Session.Offsets.Count:N0}개 동시 편집 · Esc로 해제";
-            return;
-        }
-        if (ActiveDocument?.IsLargeFile == true)
-        {
-            SearchSummary.Text = "대용량 · Enter/F3로 다음 찾기 · Shift+F3로 이전 찾기";
-            return;
-        }
-        int count = _searchHighlight.Offsets.Count;
-        int current = ActiveDocument?.Editor is { } editor && editor.SelectionLength == FindBox.Text.Length
-            ? _searchHighlight.Offsets.BinarySearch(editor.SelectionStart) : -1;
-        SearchSummary.Text = FindBox.Text.Length == 0 ? "찾을 내용을 입력하세요."
-            : count == 0 ? "일치하는 내용이 없습니다."
-            : current >= 0 ? $"현재 문서 · {current + 1:N0} / {count:N0}개 일치" : $"현재 문서 · {count:N0}개 일치";
-    }
-
-    private void FindNext(bool previous = false)
-    {
-        if (ActiveDocument?.IsLargeFile == true) { _ = FindLargeAsync(previous); return; }
-        if (ActiveDocument?.Editor is not { } editor || FindBox.Text.Length == 0) return;
-        List<int> offsets = _linkedEditor?.Session.Offsets.ToList() ?? TextAnalysis.FindAll(editor.Text, FindBox.Text, MatchCase.IsChecked == true);
-        int length = _linkedEditor?.Session.MatchLength ?? FindBox.Text.Length;
-        if (offsets.Count == 0) { Status.Text = "일치하는 내용이 없습니다."; return; }
-        int index = previous
-            ? offsets.FindLastIndex(offset => offset < editor.SelectionStart)
-            : offsets.FindIndex(offset => offset >= editor.SelectionStart + editor.SelectionLength);
-        if (index < 0) index = previous ? offsets.Count - 1 : 0;
-        editor.Select(offsets[index], length);
-        editor.ScrollToLine(editor.Document.GetLineByOffset(offsets[index]).LineNumber);
-        UpdateSearchSummary();
-        Status.Text = $"{index + 1:N0} / {offsets.Count:N0}개 일치";
-    }
-
-    private void OnFindNext(object sender, RoutedEventArgs e) => FindNext();
-    private void OnFindPrevious(object sender, RoutedEventArgs e) => FindNext(true);
-    private void OnReplaceOne(object sender, RoutedEventArgs e)
-    {
-        EndLinkedEditing();
-        if (ActiveDocument?.Editor is not { } editor || FindBox.Text.Length == 0) return;
-        StringComparison comparison = MatchCase.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        if (editor.SelectionLength == FindBox.Text.Length && string.Equals(editor.SelectedText, FindBox.Text, comparison)) editor.SelectedText = ReplaceBox.Text;
-        FindNext();
-    }
-
-    private void OnReplaceAll(object sender, RoutedEventArgs e)
-    {
-        if (ActiveDocument?.IsLargeFile == true) return;
-        EndLinkedEditing();
-        if (ActiveDocument?.Editor is not { } editor || FindBox.Text.Length == 0) return;
-        List<int> offsets = TextAnalysis.FindAll(editor.Text, FindBox.Text, MatchCase.IsChecked == true);
-        using (editor.Document.RunUpdate())
-            foreach (int offset in offsets.AsEnumerable().Reverse()) editor.Document.Replace(offset, FindBox.Text.Length, ReplaceBox.Text);
-        Status.Text = $"{offsets.Count:N0}개 항목을 바꿨습니다. Ctrl+Z로 취소할 수 있습니다.";
     }
 
     private void OnSearchKeyDown(object sender, KeyEventArgs e)

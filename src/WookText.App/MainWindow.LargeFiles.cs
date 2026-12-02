@@ -5,7 +5,6 @@ namespace WookText.App;
 
 public partial class MainWindow
 {
-    private CancellationTokenSource? _largeSearchCancellation;
     private readonly SemaphoreSlim _textReadGate = new(1, 1);
 
     private async Task<LoadedEditorFile> ReadEditorFileAsync(string path, TextFileEncoding? encoding = null)
@@ -25,37 +24,5 @@ public partial class MainWindow
                 Lines: Math.Min(LargeFilePolicy.MaximumLines, availableLines)));
         }
         finally { _textReadGate.Release(); }
-    }
-
-    private void CancelLargeSearch() => _largeSearchCancellation?.Cancel();
-
-    private async Task FindLargeAsync(bool previous)
-    {
-        CancelLargeSearch();
-        if (ActiveDocument is not { IsLargeFile: true } document || FindBox.Text.Length == 0) return;
-        using CancellationTokenSource cancellation = new();
-        _largeSearchCancellation = cancellation;
-        var editor = document.Editor;
-        var snapshot = editor.Document.CreateSnapshot();
-        string query = FindBox.Text;
-        bool matchCase = MatchCase.IsChecked == true;
-        int start = previous ? editor.SelectionStart : editor.SelectionStart + editor.SelectionLength;
-        Status.Text = "대용량 문서에서 찾는 중…";
-        try
-        {
-            int found = await Task.Run(() => ChunkedTextSearch.Find(snapshot.TextLength, snapshot.GetText,
-                query, start, previous, matchCase, cancellation.Token), cancellation.Token);
-            if (cancellation.IsCancellationRequested || _closed || ActiveDocument != document) return;
-            if (found < 0) { Status.Text = "일치하는 내용이 없습니다."; return; }
-            editor.Select(found, query.Length);
-            editor.ScrollToLine(editor.Document.GetLineByOffset(found).LineNumber);
-            Status.Text = "일치하는 내용을 선택했습니다 · 대용량 모드";
-        }
-        catch (OperationCanceledException) { }
-        catch (ArgumentException ex) { Status.Text = ex.Message; }
-        finally
-        {
-            if (_largeSearchCancellation == cancellation) _largeSearchCancellation = null;
-        }
     }
 }
