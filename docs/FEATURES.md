@@ -10,7 +10,7 @@
 
 수백만 줄 로그는 기존 대용량 모드에서 전체 결과 목록을 만들지 않고 찾습니다. 파일 열기의 256 MiB·200만 줄 등 [기존 한도](#대용량-텍스트와-로그-182)는 유지합니다. 검색 결과만 많다는 이유로 일반 문서의 자동 복구가 꺼지지는 않습니다. 검색어·옵션·본문·탭을 바꾸거나 찾기를 닫으면 이전 검색을 취소하며 본문·실행 취소는 보존합니다.
 
-화면 상태: `SearchPerformanceChecks`에 한 줄 JSON의 실제 클립보드 붙여넣기와 200만 줄 로그 검색, `search-large-json.png`·`search-million-line-log.png` 생성 검사를 추가했습니다. Linux 비UI 측정·Windows 대상 컴파일과 실제 Windows WPF 실행을 구분하며 새 화면은 아직 촬영하지 않았습니다. 공개 다운로드는 1.9.0입니다.
+화면 상태: `SearchPerformanceChecks`에 한 줄 JSON의 실제 클립보드 붙여넣기와 200만 줄 로그 검색, `search-large-json.png`·`search-million-line-log.png` 생성 검사를 추가했습니다. Linux 비UI 측정·Windows 대상 컴파일과 실제 Windows WPF 실행을 구분하며 새 화면은 아직 촬영하지 않았습니다. 공개 다운로드는 1.9.1입니다.
 
 ## 문서 탭 우클릭 (1.9.0)
 
