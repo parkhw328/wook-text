@@ -13,6 +13,7 @@ public partial class PreferencesWindow : Window
     private string _indentKey = "default";
     private IndentationOptions _defaultIndent = new();
     private IndentationProfiles _indentProfiles = new();
+    private readonly IndentationGuideRenderer _indentationGuides;
     public TextEditor PreviewEditor { get; }
     public EditorPreferences? Result { get; private set; }
 
@@ -22,6 +23,8 @@ public partial class PreferencesWindow : Window
         InitializeComponent();
         NativeWindowTheme.Attach(this);
         PreviewEditor = EditorFactory.Create(readOnly: true, preferences);
+        _indentationGuides = new IndentationGuideRenderer(PreviewEditor);
+        Closed += (_, _) => _indentationGuides.Dispose();
         PreviewEditor.Text = "// 한글과 English를 함께 편집합니다.\nconst message = \"안녕하세요, wText!\";\nconst count = 12345;\n\nfunction greet(name) {\n    return `반갑습니다, ${name}`;\n}";
         EditorFactory.ApplySyntax(PreviewEditor, "preview.js");
         PreviewHost.Content = PreviewEditor;
@@ -47,6 +50,7 @@ public partial class PreferencesWindow : Window
         SizeBox.Text = preferences.FontSize.ToString(CultureInfo.CurrentCulture);
         MinimapBox.IsChecked = preferences.ShowMinimap;
         LineNumbersBox.IsChecked = preferences.ShowLineNumbers;
+        IndentationGuidesBox.IsChecked = preferences.ShowIndentationGuides;
         WordWrapBox.IsChecked = preferences.WordWrap;
         WhitespaceBox.IsChecked = preferences.ShowWhitespace;
         RememberSessionBox.IsChecked = preferences.RememberSession;
@@ -69,6 +73,7 @@ public partial class PreferencesWindow : Window
             FontSize = size,
             ShowMinimap = MinimapBox.IsChecked == true,
             ShowLineNumbers = LineNumbersBox.IsChecked == true,
+            ShowIndentationGuides = IndentationGuidesBox.IsChecked == true,
             WordWrap = WordWrapBox.IsChecked == true,
             ShowWhitespace = WhitespaceBox.IsChecked == true,
             RememberSession = RememberSessionBox.IsChecked == true,
@@ -86,6 +91,7 @@ public partial class PreferencesWindow : Window
         EditorFactory.ApplyPreferences(PreviewEditor, preferences);
         PreviewEditor.ShowLineNumbers = preferences.ShowLineNumbers;
         PreviewEditor.WordWrap = preferences.WordWrap;
+        _indentationGuides.SetEnabled(preferences.ShowIndentationGuides);
     }
 
     private void OnPreviewChanged(object sender, RoutedEventArgs e) => RefreshPreview();

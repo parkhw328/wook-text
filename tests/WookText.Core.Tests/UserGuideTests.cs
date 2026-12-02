@@ -38,6 +38,7 @@ public sealed class UserGuideTests
     [InlineData("원문만 복사", "비교")]
     [InlineData("큰 한 줄 JSON", "찾기")]
     [InlineData("10,000개", "찾기")]
+    [InlineData("들여쓰기 가이드", "들여쓰기 가이드")]
     public void Search_FeatureOrShortcut_FindsRelevantTopic(string query, string title)
     {
         Assert.Contains(UserGuide.Search(query), topic => topic.Title.Contains(title, StringComparison.Ordinal));

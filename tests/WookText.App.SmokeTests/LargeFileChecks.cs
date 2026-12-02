@@ -41,13 +41,13 @@ internal static class LargeFileChecks
         EditorDocument document = window.ActiveDocument!;
         Check(document.IsLargeFile && ticks > 0, "100 MiB load must build the buffer off the UI thread and enter large-file mode.");
         Check(document.Editor.SyntaxHighlighting is null && !document.Editor.WordWrap && !document.Editor.Options.ShowSpaces &&
-            document.Minimap.Visibility == Visibility.Collapsed, "Expensive display features must be disabled before rendering.");
+            document.Minimap.Visibility == Visibility.Collapsed && !document.IndentationGuides.IsEnabled, "Expensive display features must be disabled before rendering.");
         Check(!EditorCommands.DocumentPreview.CanExecute(null, window) && !EditorCommands.FormatDocument.CanExecute(null, window),
             "Preview and formatting commands must be disabled.");
         document.TogglePreview();
         Check(!document.PreviewVisible, "Direct preview entry must also reject a large buffer.");
         preferences.Update(preferences.Current with { FontSize = 15, WordWrap = true, ShowMinimap = true });
-        Check(!document.Editor.WordWrap && document.Minimap.Visibility == Visibility.Collapsed, "Preference changes must preserve per-document limits.");
+        Check(!document.Editor.WordWrap && document.Minimap.Visibility == Visibility.Collapsed && !document.IndentationGuides.IsEnabled, "Preference changes must preserve per-document limits.");
         await LargeFileScrollChecks.RunAsync(window, document);
         var beforeNavigation = document.Editor.Document.Version;
         int lastLine = document.Editor.Document.LineCount;
@@ -111,7 +111,7 @@ internal static class LargeFileChecks
 
         using EditorDocument growing = new("pasted", preferences);
         growing.Editor.Text = string.Concat(Enumerable.Repeat("line\n", LargeFilePolicy.ThresholdLines));
-        Check(growing.IsLargeFile && growing.Minimap.Visibility == Visibility.Collapsed, "A growing buffer must enter large mode without reopening.");
+        Check(growing.IsLargeFile && growing.Minimap.Visibility == Visibility.Collapsed && !growing.IndentationGuides.IsEnabled, "A growing buffer must enter large mode without reopening.");
         Check(!growing.Editor.Options.EnableHyperlinks && !growing.Editor.Options.EnableEmailHyperlinks &&
             ScrollViewer.GetIsDeferredScrollingEnabled(growing.Editor), "Growing buffers must also use the large-file scroll policy.");
 
@@ -125,7 +125,8 @@ internal static class LargeFileChecks
         await File.WriteAllTextAsync(smallPath, "https://example.com user@example.com");
         growing.Reload(await EditorFileLoader.ReadAsync(smallPath));
         Check(!growing.IsLargeFile && growing.Editor.Options.EnableHyperlinks && growing.Editor.Options.EnableEmailHyperlinks &&
-            !ScrollViewer.GetIsDeferredScrollingEnabled(growing.Editor), "Reloading a small buffer must restore ordinary display and scrolling.");
+            !ScrollViewer.GetIsDeferredScrollingEnabled(growing.Editor) && growing.IndentationGuides.IsEnabled == preferences.Current.ShowIndentationGuides,
+            "Reloading a small buffer must restore ordinary display, guides, and scrolling.");
         await LargeFileScrollChecks.NormalDocument_UsesOriginalScrollingAsync(preferences);
         Directory.Delete(directory, true);
     }

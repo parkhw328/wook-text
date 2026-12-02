@@ -565,6 +565,7 @@ public partial class MainWindow : Window
     private void OnLineNumbers(object sender, RoutedEventArgs e) => _preferences.Update(_preferences.Current with { ShowLineNumbers = LineNumbersMenu.IsChecked });
     private void OnMinimap(object sender, RoutedEventArgs e) => _preferences.Update(_preferences.Current with { ShowMinimap = MinimapMenu.IsChecked });
     private void OnWhitespace(object sender, RoutedEventArgs e) => _preferences.Update(_preferences.Current with { ShowWhitespace = WhitespaceMenu.IsChecked });
+    private void OnIndentationGuides(object sender, RoutedEventArgs e) => _preferences.Update(_preferences.Current with { ShowIndentationGuides = IndentationGuidesMenu.IsChecked });
     private void OnConvertEncoding(object sender, RoutedEventArgs e) { ActiveDocument?.ConvertToUtf8(); UpdateStatus(); }
     private void OnExit(object sender, RoutedEventArgs e) => Close();
     private void OnAbout(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
@@ -623,6 +624,7 @@ public partial class MainWindow : Window
             LineNumbersMenu.IsChecked = preferences.ShowLineNumbers;
             WhitespaceMenu.IsChecked = preferences.ShowWhitespace;
             MinimapMenu.IsChecked = preferences.ShowMinimap;
+            IndentationGuidesMenu.IsChecked = preferences.ShowIndentationGuides;
             OpenDocumentsSection.IsExpanded = preferences.OpenDocumentsExpanded;
             ExplorerSection.IsExpanded = preferences.ExplorerExpanded;
             MainHeader.Visibility = MainMenu.Visibility = _focusMode ? Visibility.Collapsed : Visibility.Visible;

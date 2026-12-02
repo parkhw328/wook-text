@@ -100,6 +100,7 @@
             <MenuItem Header="줄 번호 표시" IsCheckable="True" Click="OnLineNumbers" x:Name="LineNumbersMenu" />
             <MenuItem Header="미니맵 표시" IsCheckable="True" Click="OnMinimap" x:Name="MinimapMenu" />
             <MenuItem Header="공백 · 탭 표시" IsCheckable="True" Click="OnWhitespace" x:Name="WhitespaceMenu" />
+            <MenuItem Header="들여쓰기 가이드 표시" IsCheckable="True" Click="OnIndentationGuides" x:Name="IndentationGuidesMenu" />
             <Separator />
             <MenuItem Header="글자 크게" Command="{x:Static local:EditorCommands.ZoomIn}" InputGestureText="Ctrl++" />
             <MenuItem Header="글자 작게" Command="{x:Static local:EditorCommands.ZoomOut}" InputGestureText="Ctrl+−" />

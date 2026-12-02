@@ -74,6 +74,21 @@ Linux에서도 README·변경 이력·화면·릴리스 설명을 같은 기준�
 
 커밋은 `Add encoding preservation tests`처럼 변경 의도가 드러나는 짧은 명령형으로 작성합니다. PR에는 관련 요구사항, 검증 결과, UI 변경 화면을 포함하세요.
 
+## 들여쓰기 가이드 검증 (1.9.2 준비)
+
+`IndentationGuideLayout`은 화면 최대 512행과 앞뒤 각 256행의 선행 공백만 조회한다. 한 행 256열·가이드 64개까지 계산하며 한 줄 JSON도 첫 본문 글자에서 읽기를 멈춘다. 빈 줄과 현재 들여쓰기 구간은 이 범위 안에서 추정하므로 전체 JSON 파싱이나 정확한 괄호 짝 검사는 하지 않는다. `IndentationGuideLayoutTests`는 중첩/형제 블록·빈 줄·탭 정렬·200만 줄 제한 조회를 확인한다.
+
+`IndentationGuideRenderer`는 기존 AvalonEdit Selection 레이어에 회색 1px·주황색 2px 선을 그린다. 문서 버전·화면 행·커서 행·들여쓰기 크기로 계산을 재사용하고 선을 한 번에 2,000개로 제한한다. 선행 공백의 실제 글자 좌표로 가로 위치를 구하며 자동 줄바꿈의 첫 화면 행만 그린다. 커서 이동은 배경만 무효화하고 글자 조판·본문·실행 취소를 바꾸지 않는다. 반복 타이머나 새 의존성은 없다. [고정 AvalonEdit 6.3.1 좌표 API](https://github.com/icsharpcode/AvalonEdit/blob/v6.3.1/ICSharpCode.AvalonEdit/Rendering/VisualLine.cs)와 [공백·탭 표시 요소](https://github.com/icsharpcode/AvalonEdit/blob/v6.3.1/ICSharpCode.AvalonEdit/Rendering/SingleCharacterElementGenerator.cs)를 확인했다.
+
+`EditorDocument`가 가이드 수명과 대용량/PDF 제한을 담당한다. 보기 메뉴와 설정의 `ShowIndentationGuides`를 저장하고 이전 설정 파일의 누락 값은 true로 읽는다. `IndentationGuideChecks`는 실제 WPF 좌표·중첩 구간·글꼴 확대·공백 표시·자동 줄바꿈·가로 스크롤·메뉴/설정·본문/선택/실행 취소 보존 및 기본/최소 창 화면을 검사한다. `LargeFileChecks`에도 설정 변경 후 가이드 제한을 포함한다. Linux에서는 Core 실행·Windows 대상 컴파일까지만 가능하며 실제 화면은 Windows에서 `scripts/build.ps1` 성공 후 `scripts/update-screenshots.ps1`로 반영한다.
+
+```bash
+.tools/dotnet-linux/dotnet test tests/WookText.Core.Tests -c Release -p:RestoreLockedMode=true --filter 'FullyQualifiedName~IndentationGuideLayoutTests|FullyQualifiedName~IndentationTests|FullyQualifiedName~PreferencesStoreTests|FullyQualifiedName~UserGuideTests'
+.tools/dotnet-linux/dotnet build tests/WookText.App.SmokeTests -c Release -p:EnableWindowsTargeting=true -p:RestoreLockedMode=true
+```
+
+기존 Linux 파일 잠금 테스트 실패를 새 가이드 실패와 구분한다. 새 디렉터리는 추가하지 않았으며 버전별 실행 로그·패키지 근거는 `artifacts/verification/1.9.2/`와 [배포 안내](RELEASING.md)에 기록한다.
+
 ## 검색 응답성 재현과 검증 (1.9.1)
 
 `MainWindow.Search.cs`는 150ms 유휴 후 AvalonEdit 불변 스냅샷에서 `ChunkedTextSearch.FindAll`을 백그라운드로 실행한다. UI에서 `Editor.Text`를 읽지 않고 청크·취소와 10,000개 결과 한도를 적용한다. 스냅샷의 rope를 작업별 재사용 문자 배열에 직접 복사하고 Span으로 찾으므로 큰 로그의 전체 스캔도 청크마다 문자열을 할당하지 않는다. 버퍼는 최대 256 KiB이며 완료/취소/예외 때 지워 풀에 반환한다. 문서 객체/버전·검색어·대소문자 조건이 같은 결과만 캐시해 이전/다음은 이진 탐색, 일괄 편집은 완전한 목록을 재사용한다. 검색 중·한도 초과·기존 대용량 모드의 이동은 전체 목록 없이 `ChunkedTextSearch.Find`를 사용한다. `MainWindow.LargeFiles.cs`는 창 전체 파일 읽기 예산만 담당한다.

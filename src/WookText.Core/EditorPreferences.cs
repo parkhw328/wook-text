@@ -14,6 +14,7 @@ public sealed record EditorPreferences
     public bool ExplorerExpanded { get; init; } = true;
     public bool ShowLineNumbers { get; init; } = true;
     public bool ShowMinimap { get; init; } = true;
+    public bool ShowIndentationGuides { get; init; } = true;
     public bool WordWrap { get; init; }
     public bool ShowWhitespace { get; init; }
     public bool PreviewRuntimeLicenseAccepted { get; init; }

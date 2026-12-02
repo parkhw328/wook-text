@@ -118,6 +118,7 @@ internal static class Program
         await ThemeChecks.RunAsync(window, output);
         await FormattingChecks.RunAsync(window, output);
         await NavigationEditingChecks.RunAsync(window, output);
+        await IndentationGuideChecks.RunAsync(window, preferences, output);
         await GoToLineChecks.RunAsync(window, output);
         await HelpChecks.RunAsync(window, output);
         await ExperienceChecks.RunAsync(window, comparison, preferences, settingsPath, output);

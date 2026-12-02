@@ -34,6 +34,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
     public TextEditor Editor { get; }
     public System.Windows.Controls.Grid View { get; }
     public EditorMinimap Minimap { get; }
+    public IndentationGuideRenderer IndentationGuides { get; }
     public string? LanguageOverride { get; private set; }
     public string LanguageName => SyntaxCatalog.Resolve(FilePath, LanguageOverride).Label;
     public string? FilePath { get; private set; }
@@ -52,6 +53,8 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
         Editor = EditorFactory.Create(preferences: preferences.Current);
         EditorFactory.BindZoom(Editor, preferences);
         _scrolling = new LargeFileScrolling(Editor);
+        IndentationGuides = new IndentationGuideRenderer(Editor);
+        IndentationGuides.SetEnabled(preferences.Current.ShowIndentationGuides);
         _largeNotice.ToolTip = "스크롤바를 끌 때 본문은 놓은 위치에서 갱신됩니다. URL·이메일 자동 링크는 표시하지 않습니다.";
         Minimap = new EditorMinimap(Editor);
         View = new System.Windows.Controls.Grid();
@@ -246,6 +249,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
         PdfView = new(file.Bytes, info, _preferences, modified, page, zoom);
         PdfView.Changed += (_, _) => Notify();
         Editor.IsReadOnly = true;
+        IndentationGuides.SetEnabled(false);
         View.Children.Clear(); View.ColumnDefinitions.Clear(); View.RowDefinitions.Clear(); View.Children.Add(PdfView);
         Notify();
     }
@@ -321,6 +325,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
         }
         _largeNotice.Visibility = IsLargeFile ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         Minimap.Visibility = !IsLargeFile && _preferences.Current.ShowMinimap ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        IndentationGuides.SetEnabled(!IsPdf && !IsLargeFile && _preferences.Current.ShowIndentationGuides);
         ApplySyntax();
         ApplyIndentation();
     }
@@ -335,6 +340,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
     {
         _analysisTimer.Stop();
         _scrolling.Dispose();
+        IndentationGuides.Dispose();
         PdfView?.Dispose(); PreviewView?.Dispose();
         _preferences.Changed -= OnPreferencesChanged;
     }

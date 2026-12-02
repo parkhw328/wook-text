@@ -27,6 +27,7 @@ public sealed class PreferencesStoreTests : IDisposable
             ExplorerExpanded = false,
             ShowLineNumbers = false,
             ShowMinimap = false,
+            ShowIndentationGuides = false,
             WordWrap = true,
             ShowWhitespace = true,
             RememberSession = false,

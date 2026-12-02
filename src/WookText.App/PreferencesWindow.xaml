@@ -61,6 +61,8 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16,16,16,0">
           <TextBlock Text="소스별 들여쓰기" FontSize="25" FontWeight="SemiBold" />
+          <CheckBox x:Name="IndentationGuidesBox" Content="들여쓰기 가이드 표시 · 현재 블록은 주황색 강조" Margin="0,14,0,0" Checked="OnPreviewChanged" Unchecked="OnPreviewChanged" />
+          <TextBlock Text="모든 텍스트 문서에 적용합니다. 대용량 모드에서는 표시하지 않습니다." Foreground="{StaticResource Muted}" Margin="20,6,0,0" TextWrapping="Wrap" />
           <TextBlock Text="Tab 키 입력과 문서 자동 정렬에 같은 설정을 사용합니다." Foreground="{StaticResource Muted}" Margin="0,8,0,14" TextWrapping="Wrap" />
           <TextBlock Text="소스 형식" Margin="0,0,0,8" />
           <ComboBox x:Name="IndentLanguageBox" DisplayMemberPath="Label" SelectedValuePath="Id" SelectionChanged="OnIndentLanguageChanged" AutomationProperties.Name="들여쓰기 소스 형식" />
