@@ -6,11 +6,11 @@
 
 Windows x64용 무료 텍스트·PDF 편집기입니다. 여러 문서를 탭으로 편집하고 작업 폴더를 탐색하며, 두 파일이나 붙여넣은 텍스트의 차이를 나란히 확인할 수 있습니다.
 
-구문 강조, 문서 자동 정렬, 찾기·바꾸기, 미니맵, 직사각형 블록 편집과 미저장 작업 복원을 지원합니다. 자세한 조작은 앱의 F1 [설명서](docs/USER-GUIDE.md)와 [기능 안내](docs/FEATURES.md)에서 확인하세요.
+구문 강조, 들여쓰기 가이드, 문서 자동 정렬, 찾기·바꾸기, 미니맵, 직사각형 블록 편집과 미저장 작업 복원을 지원합니다. 자세한 조작은 앱의 F1 [설명서](docs/USER-GUIDE.md)와 [기능 안내](docs/FEATURES.md)에서 확인하세요.
 
-**1.9.2 준비:** [들여쓰기 가이드](docs/FEATURES.md#들여쓰기-가이드-192-준비)와 현재 블록의 주황색 강조를 추가했습니다. 보기 메뉴·들여쓰기 설정에서 표시를 전환할 수 있습니다. 소스·로컬 검토 패키지는 1.9.2이며 공개 다운로드는 아래 1.9.1을 유지합니다. 실제 Windows 화면·실행 검증 상태는 [배포 안내](docs/RELEASING.md)를 확인하세요.
+**공개 1.9.2:** [들여쓰기 가이드](docs/FEATURES.md#들여쓰기-가이드-192)와 현재 블록의 밝고 굵은 주황색 강조를 추가했습니다. 보기 메뉴·들여쓰기 설정에서 표시를 전환하고 다음 실행에도 유지합니다. 소스·공개 다운로드는 1.9.2이며 실제 Windows 화면·실행 미검증 범위는 [배포 안내](docs/RELEASING.md)에 구분했습니다.
 
-**공개 1.9.1:** 큰 한 줄 JSON·대량 로그의 [찾기 처리](docs/FEATURES.md#큰-json로그의-찾기-191)를 백그라운드 검색·결과 재사용·화면 범위 강조로 변경했습니다. 일치가 10,000개를 넘으면 전체 강조와 일괄 편집을 제한하고 이전/다음·개별 바꾸기는 유지합니다. 실제 Windows 입력·성능·새 화면·설치 검증의 미실행 범위는 [배포 안내](docs/RELEASING.md)에 구분했습니다.
+**1.9.1부터:** 큰 한 줄 JSON·대량 로그의 [찾기 처리](docs/FEATURES.md#큰-json로그의-찾기-191)를 백그라운드 검색·결과 재사용·화면 범위 강조로 변경했습니다. 일치가 10,000개를 넘으면 전체 강조와 일괄 편집을 제한하고 이전/다음·개별 바꾸기는 유지합니다. 실제 Windows 입력·성능·새 화면·설치 검증의 미실행 범위는 [배포 안내](docs/RELEASING.md)에 구분했습니다.
 
 비교 결과에서 줄 번호·변경 기호 없이 본문을 복사하고, [문서 탭 우클릭](docs/FEATURES.md#문서-탭-우클릭-190)으로 저장·여러 탭 닫기·파일 위치 열기를 사용할 수 있습니다.
 
@@ -24,14 +24,14 @@ PDF 읽기·검색·주석·페이지 조작·최상위 글자/이미지 개체 
 
 ## 다운로드
 
-**wText 1.9.1 · Windows x64**
+**wText 1.9.2 · Windows x64**
 
-- [설치 파일 (.exe)](https://github.com/parkhw328/wook-text/releases/download/v1.9.1/wText-1.9.1-win-x64-setup.exe)
-- [무설치 ZIP](https://github.com/parkhw328/wook-text/releases/download/v1.9.1/wText-1.9.1-win-x64-portable.zip) — 전체 압축을 해제한 뒤 `wText.exe` 실행
+- [설치 파일 (.exe)](https://github.com/parkhw328/wook-text/releases/download/v1.9.2/wText-1.9.2-win-x64-setup.exe)
+- [무설치 ZIP](https://github.com/parkhw328/wook-text/releases/download/v1.9.2/wText-1.9.2-win-x64-portable.zip) — 전체 압축을 해제한 뒤 `wText.exe` 실행
 
 .NET·PDFium·WebView2 런타임이 포함되어 별도 런타임 설치 없이 실행할 수 있습니다. 설치 EXE와 ZIP은 각각 약 417~419 MiB이며, 최초 미리보기에서 WebView2 사용 조건을 확인합니다.
 
-[릴리스 목록](https://github.com/parkhw328/wook-text/releases) · [SHA-256 체크섬](https://github.com/parkhw328/wook-text/releases/download/v1.9.1/SHA256SUMS.txt)
+[릴리스 목록](https://github.com/parkhw328/wook-text/releases) · [SHA-256 체크섬](https://github.com/parkhw328/wook-text/releases/download/v1.9.2/SHA256SUMS.txt)
 
 ## 문서
 

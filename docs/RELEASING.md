@@ -2,11 +2,17 @@
 
 > 2026-11-11 로컬 정리: 최신 1.8.2 산출물과 검증 자료를 보존하고 이전 버전 artifacts를 삭제했다. 아래 과거 버전의 로컬 경로는 당시 검증 이력이다. 공개 릴리스는 변경하지 않았다.
 
-## 1.9.2 공개 배포 진행 (2026-12-02)
+## 1.9.2 공개 배포 상태 (2026-12-02)
 
-사용자가 들여쓰기 가이드 개선을 커밋·푸시하고 릴리스하라고 명시적으로 요청했다. 아래 미공개 유지 결정을 변경하고 **1.9.2**를 확정 커밋에서 다시 빌드·패키징해 공개한다. 게시 확인 전 README의 공개 다운로드 1.9.1은 유지한다. 기존 CI 중단과 실제 Windows 화면·실행 미검증은 계속 구분한다.
+사용자가 들여쓰기 가이드 개선의 커밋·푸시·릴리스를 명시적으로 요청했다. 아래 미공개 유지 결정을 변경하고 [wText 1.9.2](https://github.com/parkhw328/wook-text/releases/tag/v1.9.2)를 최신 정식 릴리스로 공개했다. 소스·공개 다운로드는 **1.9.2**이며 실제 Windows 실행 미검증과 CI 중단은 유지한다. 공개 요청을 Windows 가독성·동작 확인으로 확대하지 않는다.
 
-검토 때 검사한 코드·테스트·내장 설명서·도구의 해시를 확정 소스와 대조해 Core 337/343(기존 환경 실패 6개 동일)·신규 23개 통과 결과를 연결한다. 공개 빌드·패키지 버전·빌드 커밋·802개 ZIP 파일·고정 런타임·라이선스·내장 설명서·체크섬을 확인하고 공개 첨부 3개를 다시 내려받아 대조한다. 소스·태그·첨부·게시 결과는 `artifacts/verification/1.9.2/release/`에 보존하고 공개 확인 후 이 문서와 README·기능 안내를 갱신한다.
+- 변경: 기본 회색 들여쓰기 가이드와 현재 블록의 밝고 굵은 주황색 지속 강조를 추가했다. 공백/탭·빈 줄을 반영하고 보기 메뉴·설정에서 전환·저장한다. 본문·선택·실행 취소는 유지하며 제한된 화면 주변만 조회한다. 대용량 모드·PDF와 자동 줄바꿈의 이어진 화면 행에는 표시하지 않는다.
+- 소스·바이너리 빌드 커밋과 태그 대상: `9a84ae8bbebcc5a58c9a81d2a3ae0eaf56cf55c2` (`Add indentation guides and active block highlighting`). 확정 커밋에서 다시 게시·패키징했고 앱·Core assembly 정보 버전에 같은 커밋을 확인했다. 공개 확인 후 README·기능/배포·요구사항 기록은 별도 문서 커밋으로 갱신한다.
+- 검증: 앞서 검사한 코드·테스트·내장 설명서·도구 등 **215개 입력 파일**이 확정 소스와 일치한다. Linux Core **343개 중 337개 통과, 기존 환경 의존 실패 6개 동일**, 신규 **23개 전부 통과** 결과를 연결한다. 공개 커밋의 앱·WPF 검사 프로젝트 Windows 대상 Release 컴파일도 **경고·오류 0개**다. 실제 WPF 실행이나 체감 성능 검증을 뜻하지 않는다.
+- 패키지: `artifacts/distribution/wText-1.9.2/` 및 공개 릴리스에 설치 EXE **436,939,505 bytes**, 무설치 ZIP **438,441,712 bytes**, `SHA256SUMS.txt`를 제공한다. Linux 교차 게시·NSIS 3.13 생성이다. ZIP CRC·802개 파일·WebView2 257개 원본 파일·PDFium/WebView2Loader·라이선스·CHANGELOG·내장 설명서와 앱/설치 버전 **1.9.2.0**을 확인했다.
+- 업로드 검증: 공개 첨부 3개를 다시 내려받아 크기·SHA-256·체크섬 파일 원문을 로컬 배포본과 대조했고 GitHub asset digest도 전부 일치했다. EXE SHA-256은 `e147839e8fd5cdaea474bcc3ac2a93e774dc6aebf0a5faeedb707b589994dc27`, ZIP은 `2d6669c1d52886917bb43f8839f5f462958755f24e8be7e5ac78b714282aff1f`이다. README 소개·EXE·ZIP·체크섬 링크를 1.9.2로 갱신했다.
+- 근거: `artifacts/verification/1.9.2/release/`의 `validation-reuse.json`, Core TRX·기존 실패 대조 요약, `windows-build.log`, `publish.log`, `metadata-check.log`, `package-linux.log`, `source-manifest.json`, `package-verification.json`, `published-release.json`, `upload-verification.json`. 아래 검토본의 크기·해시·미커밋 기록과 구분한다.
+- 남은 Windows 검증: 실제 가독성·키보드/마우스·한글/IME·DPI·선택/검색 강조·스크롤/탭 전환, 전체 WPF 실행과 새 화면, 설치/업그레이드/제거. `indentation-guides.png`·`indentation-guides-small.png`는 생성 검사만 준비했고 실제 화면은 미촬영이다. 기존 이미지를 새 검증으로 표시하지 않으며 CI는 실행하거나 재개하지 않았다.
 
 ## 1.9.2 공개 전 로컬 검토 기록 (2026-12-02)
 
