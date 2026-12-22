@@ -16,6 +16,8 @@ public static class EditorCommands
 
     public static RoutedUICommand DocumentPreview { get; } = new("문서 미리보기", nameof(DocumentPreview), typeof(EditorCommands));
     public static RoutedUICommand FormatDocument { get; } = new("문서 자동 정렬", nameof(FormatDocument), typeof(EditorCommands));
+    public static RoutedUICommand FormatJsonSelection { get; } = new("선택한 JSON 정렬", nameof(FormatJsonSelection), typeof(EditorCommands));
+    public static RoutedUICommand PrintDocument { get; } = new("인쇄 및 PDF 저장", nameof(PrintDocument), typeof(EditorCommands));
     public static RoutedUICommand Reload { get; } = new("파일 다시 불러오기", nameof(Reload), typeof(EditorCommands));
     public static RoutedUICommand SaveAs { get; } = new("다른 이름으로 저장", nameof(SaveAs), typeof(EditorCommands));
     public static RoutedUICommand CloseTab { get; } = new("탭 닫기", nameof(CloseTab), typeof(EditorCommands));

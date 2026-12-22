@@ -44,9 +44,10 @@ Linux에서도 README·변경 이력·화면·릴리스 설명을 같은 기준�
 | --- | --- |
 | `src/WookText.App/` | WPF 화면, 편집·비교·설정·라이선스, `SessionCoordinator` 작업 보관, 테마·구문 정의 |
 | `src/WookText.App/Pdf/` | PDF 화면·선택·검색·편집 명령 및 입력 대화상자 |
-| `src/WookText.App/Preview/` | 형식 선택·정적 HTML/CSS 렌더링, WebView2 격리·리소스 중계 |
+| `src/WookText.App/Preview/` | 형식 선택·정적 HTML/CSS 렌더링, WebView2 격리·리소스 중계, 인쇄·PDF 저장 창 |
 | `src/WookText.Core/Pdf/` | PDFium C API, 직렬화된 엔진 접근, PDF 읽기·편집·원본 충돌 방지 저장 |
-| `src/WookText.Core/DocumentPreview.cs` | 미리보기 형식 감지, CSV/JSON/XML/SVG 변환, 리소스 경계 |
+| `src/WookText.Core/DocumentPreview.cs` | 원문 출력용 HTML, 미리보기 형식 감지, CSV/JSON/XML/SVG 변환, 리소스 경계 |
+| `src/WookText.Core/TextFormattingService.cs` | JSON 직접 정렬과 나머지 지원 형식의 Prettier 호출 |
 | `scripts/prepare-webview.ps1` | WebView2 공식 CAB 체크섬·전체 추출·캐시 검증 |
 | `tests/PdfFixture.cs` | Core와 WPF 검사가 공유하는 자체 생성 PDF 예제 |
 | `licenses/PDFium/` | 고정 엔진 배포본의 모든 구성요소 고지 원문 |
@@ -73,6 +74,31 @@ Linux에서도 README·변경 이력·화면·릴리스 설명을 같은 기준�
 개발 지침은 `AGENTS.md`와 `rules/rules.md`, 요구사항과 수용 기준은 `rules/requirements.md`, 버전 기록은 `CHANGELOG.md`를 확인하세요. C#은 공백 4칸과 `.editorconfig`를 따르며 `dotnet format`을 사용합니다. 테스트명은 `Method_Condition_ExpectedResult` 형식입니다. 수치 기반 커버리지 기준은 아직 없으며 파일 손상 방지와 기능별 회귀 검증을 우선합니다.
 
 커밋은 `Add encoding preservation tests`처럼 변경 의도가 드러나는 짧은 명령형으로 작성합니다. PR에는 관련 요구사항, 검증 결과, UI 변경 화면을 포함하세요.
+
+## 인쇄·PDF 저장과 JSON 정렬 검증 (1.10.0)
+
+`PrintWindow`는 `DocumentPreviewView`의 동의·실패 복구·리소스 제한을 공유한다. 출력 대상을 변경하면 즉시 두 버튼을 비활성화한다. 가장 최근에 요청한 페이지가 로드된 뒤에만 [WebView2 인쇄 API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/print)를 호출한다. 원문은 `DocumentPreview.TextPage`에서 이스케이프하고 미리보기는 현재 형식과 불변 스냅샷으로 다시 생성한다. 직접 저장은 A4 세로, 배경 포함으로 PDF 스트림을 받아 `PdfFileService.ExportAsync`에서 크기·확장자를 검사한다. `PdfBackend`의 별도 프로세스에서 다시 열고, 외부 변경 검사와 임시 파일 교체를 거친다.
+
+`TextFormattingService`는 붙여넣은 객체·배열과 JSON 문서에서 `Utf8JsonReader`로 토큰을 검사하면서 원래 UTF-8 바이트를 복사한다. 깊이 256, 출력 16 MiB, 대상 200만 자, 30초 제한을 둔다. JSONC 등 기존 Prettier 경로는 유지한다. `MainWindow.FormatDocumentAsync`는 백그라운드에서 정렬·비교하고 AvalonEdit의 `RopeTextSource`를 만든다. 문서 버전·탭·경로·언어와 대상 선택을 확인한 뒤 한 번의 편집으로 적용한다. 탭 전환·편집·Esc·창 닫기 시 취소한다. 줄바꿈 분석과 미리보기도 유휴 후 스냅샷을 읽는다.
+
+```bash
+.tools/dotnet-linux/dotnet test tests/WookText.Core.Tests -c Release -p:RestoreLockedMode=true --filter 'FullyQualifiedName~TextFormattingServiceTests|FullyQualifiedName~IndentationTests|FullyQualifiedName~DocumentPreviewTests|FullyQualifiedName~PdfTests|FullyQualifiedName~UserGuideTests'
+.tools/dotnet-linux/dotnet build tests/WookText.App.SmokeTests -c Release -p:EnableWindowsTargeting=true -p:RestoreLockedMode=true
+node --test tests/generate-installer.test.cjs
+```
+
+성능 비교는 `FormatAsync_DenseSingleLineJson_ValidatesEntireResultAndRespectsCancellation`과 같은 객체 10,000개를 쉼표로 연결한 한 줄 배열을 사용한다. Release에서 `text`로 한 번 예열한 뒤 입력을 5번씩 정렬한다. 출력의 항목 수와 한글 보존을 따로 확인하고 정렬 시간 중앙값을 비교한다. Linux 측정에는 WPF의 붙여넣기·화면 갱신이 포함되지 않는다. 실행 환경과 결과는 [배포 안내](RELEASING.md)를 참조한다.
+
+Windows에서는 `scripts/build.ps1`로 `FormattingChecks`의 편집 중 취소·선택 범위·실행 취소와 `PdfPreviewChecks`의 최신 원문·미리보기 전환·다중 페이지·PDF 재열기·충돌 거부를 확인한다. 첫 약관 동의, 잘못된 형식에서 새로 고침, 실제 프린터와 페이지 범위, 한글·IME·DPI, 대용량 전환 후 저장도 확인한다. `print-source.png`와 `print-preview.png`에 WebView2 내용이 포함되는지 확인한 뒤 `scripts/update-screenshots.ps1`로 반영한다.
+
+Windows 11 VM에서 위 빌드와 화면 갱신 절차를 실행했다. `FormattingChecks`는 한 줄 배열 5,000개 항목의 정렬 시작부터 편집 버퍼 교체까지의 시간을 기록한다. 출력은 실제 프린터에 작업을 보내지 않고 Microsoft Print to PDF를 선택해 확인했다. 앱의 직접 PDF 저장 결과와 별도 파일로 보관해 한글·표·마지막 줄을 대조한다.
+
+화면 검사에서 `RenderTargetBitmap`은 별도 창인 WebView2 본문을 읽지 못한다. 브라우저가 있는 화면은 `CapturePreviewAsync`로 얻은 실제 본문을 WPF 화면의 해당 위치에 그린다. 검색 결과의 가로 위치는 다음 레이아웃 반영 후 확인한다. 비교창 직사각형 복사는 탭의 표시 폭을 고려해 본문·빈 줄·블록 표시를 함께 검사한다.
+
+### 참고한 편집기 릴리스
+
+- [Markdown Text Editor 3.1.0](https://github.com/EtheaDev/MarkdownShellExtensions/releases/tag/v3.1.0)의 원문·렌더링 결과 구분과 출력 파일 이름, [MarkText 0.24.0](https://github.com/marktext/marktext/releases/tag/v0.24.0)의 렌더링 격리와 PDF 여백 수정을 참고했다. wText에서는 출력 대상을 명시하고 인쇄용 스타일과 격리된 렌더링을 사용한다.
+- [Notepad++ JSON Viewer 2.2.1.0](https://github.com/NPP-JSONViewer/JSON-Viewer/releases/tag/v2.2.1.0)과 [선택 범위 처리 안내](https://github.com/NPP-JSONViewer/JSON-Viewer/blob/master/README.md)를 참고했다. wText의 별도 단축키는 선택한 JSON 값 하나에 적용한다. JSON Lines 일괄 처리는 포함하지 않는다.
 
 ## 들여쓰기 가이드 검증 (1.9.2)
 

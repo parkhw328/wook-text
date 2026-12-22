@@ -8,6 +8,9 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Document;
+using ICSharpCode.AvalonEdit.Editing;
+using ICSharpCode.AvalonEdit.Utils;
 using Microsoft.Win32;
 using WookText.Core;
 using WookText.Core.Pdf;
@@ -19,6 +22,7 @@ public partial class MainWindow : Window
     private readonly TextFileService _files = new();
     private int _untitledCount;
     private bool _busy;
+    private CancellationTokenSource? _formatCancellation;
     private bool _allowClose;
     private readonly EditorPreferencesService _preferences;
     private readonly Func<EditorDocument, MessageBoxResult>? _confirmClose;
@@ -57,22 +61,35 @@ public partial class MainWindow : Window
         Bind(EditorCommands.Reload, ReloadActiveDocumentAsync);
         Bind(EditorCommands.SaveAs, async () => { if (ActiveTab is { } doc) await SaveDocumentAsync(doc, true); });
         Bind(EditorCommands.CloseTab, async () => { if (ActiveTab is { } doc) await CloseDocumentAsync(doc); });
-        BindExplorer(EditorCommands.OpenFolder, OpenFolderAsync);
-        BindExplorer(EditorCommands.FindFile, async () =>
+        Bind(EditorCommands.OpenFolder, OpenFolderAsync, keepInput: true);
+        Bind(EditorCommands.FindFile, async () =>
         {
             EnsureExplorerVisible();
             if (!WorkspaceExplorer.Workspace.HasRoot) await OpenFolderAsync();
             WorkspaceExplorer.FocusSearch();
-        });
-        BindExplorer(EditorCommands.RevealFile, async () =>
+        }, keepInput: true);
+        Bind(EditorCommands.RevealFile, async () =>
         {
             EnsureExplorerVisible();
             if (!WorkspaceExplorer.Workspace.HasRoot && ActiveDocument?.FilePath is { } path) await OpenWorkspaceAsync(Path.GetDirectoryName(path)!);
             await WorkspaceExplorer.RevealCurrentAsync();
             WorkspaceExplorer.FocusTree();
-        });
-        Bind(EditorCommands.FormatDocument, FormatDocumentAsync);
-        Bind(EditorCommands.DocumentPreview, () => { ActiveDocument?.TogglePreview(); return Task.CompletedTask; });
+        }, keepInput: true);
+        Bind(EditorCommands.FormatDocument, () => FormatDocumentAsync(), () => CanFormat(false), keepInput: true);
+        Bind(EditorCommands.FormatJsonSelection, () => FormatDocumentAsync(true), () => CanFormat(true), keepInput: true);
+        CommandBindings.Add(new CommandBinding(EditorCommands.PrintDocument,
+            async (_, e) =>
+            {
+                e.Handled = true;
+                await RunAsync(() =>
+                {
+                    if (ActiveDocument is { IsLargeFile: false } doc)
+                        new Preview.PrintWindow(this, doc, _preferences, e.Parameter is Preview.DocumentPreviewView).ShowDialog();
+                    return Task.CompletedTask;
+                });
+            },
+            (_, e) => { e.CanExecute = CanRun && ActiveDocument is { IsLargeFile: false }; e.Handled = true; }));
+        Bind(EditorCommands.DocumentPreview, () => { ActiveDocument?.TogglePreview(); return Task.CompletedTask; }, () => ActiveDocument?.CanPreview == true);
         Bind(EditorCommands.Compare, () => { new CompareWindow(_preferences) { Owner = this }.Show(); return Task.CompletedTask; });
         Bind(EditorCommands.ToggleSidebar, () => { ToggleSidebar(); return Task.CompletedTask; });
         Bind(EditorCommands.ToggleFocus, () => { ToggleFocus(); return Task.CompletedTask; });
@@ -82,7 +99,7 @@ public partial class MainWindow : Window
         Bind(EditorCommands.ResetZoom, async () => { if (ActiveTab?.PdfView is { } pdf) { await pdf.GuardAsync(() => pdf.SetZoomAsync(1)); return; } _preferences.Update(_preferences.Current with { FontSize = EditorPreferences.DefaultFontSize }); });
         Bind(ApplicationCommands.Find, () => { if (ActiveTab?.PdfView is { } pdf) Dispatcher.BeginInvoke(DispatcherPriority.Input, pdf.FocusSearch); else ShowSearch(false); return Task.CompletedTask; });
         Bind(ApplicationCommands.Replace, () => { if (ActiveDocument is not null) ShowSearch(true); return Task.CompletedTask; });
-        Bind(EditorCommands.GoToLine, () => { ShowGoToLine(); return Task.CompletedTask; });
+        Bind(EditorCommands.GoToLine, () => { ShowGoToLine(); return Task.CompletedTask; }, () => ActiveDocument is not null);
         PreviewKeyDown += OnWindowKeyDown;
         _preferences.Changed += OnPreferencesChanged;
         Closed += (_, _) => { _closed = true; CancelSearch(); _fileCheckTimer.Stop(); _linkedEditor?.Dispose(); WorkspaceExplorer.Dispose(); _session.Dispose(); _preferences.Changed -= OnPreferencesChanged; foreach (EditorDocument document in Documents) document.Dispose(); };
@@ -100,20 +117,12 @@ public partial class MainWindow : Window
         if (_preferences.LastWarning is { } warning) Status.Text = warning;
     }
 
-    private void Bind(ICommand command, Func<Task> action) => CommandBindings.Add(new CommandBinding(command,
-        async (_, e) => { e.Handled = true; await RunAsync(action); },
-        (_, e) =>
-        {
-            e.CanExecute = !_busy && !Documents.Any(d => d.PdfView?.IsBusy == true)
-                && (command != EditorCommands.DocumentPreview || ActiveDocument?.CanPreview == true)
-                && (command != EditorCommands.GoToLine || ActiveDocument is not null)
-                && (command != EditorCommands.FormatDocument || ActiveDocument is { IsLargeFile: false } doc && doc.Editor.Document.TextLength <= TextFormattingService.MaximumCharacters);
-            e.Handled = true;
-        }));
+    private bool CanRun => !_busy && !_closing && !_closed && !Documents.Any(d => d.PdfView?.IsBusy == true);
 
-    private void BindExplorer(ICommand command, Func<Task> action) => CommandBindings.Add(new CommandBinding(command,
-        async (_, e) => { e.Handled = true; await action(); },
-        (_, e) => { e.CanExecute = !_busy && !Documents.Any(d => d.PdfView?.IsBusy == true); e.Handled = true; }));
+    private void Bind(ICommand command, Func<Task> action, Func<bool>? canExecute = null, bool keepInput = false) =>
+        CommandBindings.Add(new CommandBinding(command,
+            async (_, e) => { e.Handled = true; await (keepInput ? action() : RunAsync(action)); },
+            (_, e) => { e.CanExecute = CanRun && (canExecute?.Invoke() ?? true); e.Handled = true; }));
 
     public EditorDocument NewDocument()
     {
@@ -139,7 +148,14 @@ public partial class MainWindow : Window
             UpdateStatus();
             SessionChanged();
         };
-        document.Editor.TextChanged += (_, _) => { UpdateStatus(); SessionChanged(); if (ActiveDocument == document) RefreshSearch(); };
+        document.Editor.TextChanged += (_, _) =>
+        {
+            UpdateStatus();
+            SessionChanged();
+            if (ActiveDocument != document) return;
+            _formatCancellation?.Cancel();
+            RefreshSearch();
+        };
         document.Editor.TextArea.SelectionChanged += (_, _) =>
         {
             if (ActiveDocument != document) return;
@@ -295,6 +311,15 @@ public partial class MainWindow : Window
             foreach (string path in dialog.FileNames) await OpenFileAsync(path);
     }
 
+    internal async Task<string?> DestinationFingerprintAsync(string path, EditorDocument? saving = null)
+    {
+        if (Documents.Any(d => d != saving && string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase)))
+            throw new FileConflictException("다른 탭에서 사용 중인 파일입니다. 다른 파일 이름을 선택해 주세요.");
+        if (saving is not null && string.Equals(path, saving.FilePath, StringComparison.OrdinalIgnoreCase))
+            return saving.Fingerprint;
+        return File.Exists(path) ? await TextFileService.GetFingerprintAsync(path) : null;
+    }
+
     private async Task<bool> SaveDocumentAsync(EditorDocument document, bool saveAs = false)
     {
         if (document.PdfView?.IsBusy == true) return false;
@@ -313,19 +338,9 @@ public partial class MainWindow : Window
             if (path is not null) dialog.InitialDirectory = Path.GetDirectoryName(path);
             if (dialog.ShowDialog(this) != true) return false;
             path = Path.GetFullPath(dialog.FileName);
-            EditorDocument? other = Documents.FirstOrDefault(d => d != document && string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
-            if (other is not null)
-            {
-                AppDialogs.Alert(this, "다른 탭에서 사용 중인 파일입니다", "해당 탭에서 저장하거나 다른 파일 이름을 선택해 주세요.");
-                return false;
-            }
-            // Even Save As must retain conflict detection when selecting the original path.
-            if (!string.Equals(path, document.FilePath, StringComparison.OrdinalIgnoreCase))
-            {
-                try { fingerprint = File.Exists(path) ? await TextFileService.GetFingerprintAsync(path) : null; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                { ShowError("저장할 수 없습니다", ex); return false; }
-            }
+            try { fingerprint = await DestinationFingerprintAsync(path, document); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { ShowError("저장할 수 없습니다", ex); return false; }
         }
 
         try
@@ -380,7 +395,8 @@ public partial class MainWindow : Window
     {
         if (_allowClose) return;
         e.Cancel = true;
-        if (_busy || _closing || Documents.Any(d => d.PdfView?.IsBusy == true)) return;
+        if (!CanRun) return;
+        _formatCancellation?.Cancel();
         _closing = true;
         ClosingCompletion = FinishClosingAsync();
     }
@@ -409,38 +425,80 @@ public partial class MainWindow : Window
         if (_allowClose) Close();
     }
 
-    public async Task FormatDocumentAsync()
+    private bool CanFormat(bool selectionOnly) =>
+        _formatCancellation is null && ActiveDocument is { IsLargeFile: false } document &&
+        (selectionOnly
+            ? document.Editor.TextArea.Selection is not RectangleSelection && document.Editor.SelectionLength is > 0 and <= TextFormattingService.MaximumCharacters
+            : document.Editor.Document.TextLength <= TextFormattingService.MaximumCharacters);
+
+    public async Task FormatDocumentAsync(bool selectionOnly = false)
     {
-        if (ActiveDocument is not { } document) return;
-        if (document.IsLargeFile || document.Editor.Document.TextLength > TextFormattingService.MaximumCharacters)
-        { Status.Text = "대용량 문서에서는 자동 정렬을 사용할 수 없습니다."; return; }
-        string original = document.Editor.Text;
-        if (string.IsNullOrWhiteSpace(original)) { Status.Text = "정렬할 내용이 없습니다."; return; }
-        Status.Text = "문서를 자동 정렬하는 중…";
+        if (!CanFormat(selectionOnly) || ActiveDocument is not { } document) return;
+        TextEditor editor = document.Editor;
+        var buffer = editor.Document;
+        var version = buffer.Version;
+        int start = selectionOnly ? editor.SelectionStart : 0;
+        int length = selectionOnly ? editor.SelectionLength : buffer.TextLength;
+        var snapshot = buffer.CreateSnapshot(start, length);
+        (string Newline, string Indent)? selection = null;
+        if (selectionOnly)
+        {
+            var line = buffer.GetLineByOffset(start);
+            int indent = Math.Min(start - line.Offset, TextUtilities.GetLeadingWhitespace(buffer, line).Length);
+            selection = (TextUtilities.GetNewLineFromDocument(buffer, line.LineNumber), buffer.GetText(line.Offset, indent));
+        }
+        string? path = document.FilePath, languageOverride = document.LanguageOverride;
+        string language = selectionOnly ? "json" : SyntaxCatalog.Resolve(path, languageOverride).Id;
+        EditorPreferences preferences = _preferences.Current;
+        using CancellationTokenSource cancellation = new();
+        _formatCancellation = cancellation;
+        const string progress = "자동 정렬 중… · Esc로 취소";
+        Status.Text = progress;
+        bool IsCurrent() => !cancellation.IsCancellationRequested && CanRun && ActiveDocument == document
+            && editor.Document == buffer && buffer.Version.CompareAge(version) == 0
+            && document.FilePath == path && document.LanguageOverride == languageOverride
+            && (!selectionOnly || editor.SelectionStart == start && editor.SelectionLength == length && editor.TextArea.Selection is not RectangleSelection);
         try
         {
-            string language = SyntaxCatalog.Resolve(document.FilePath, document.LanguageOverride).Id;
-            string formatted = await new TextFormattingService().FormatAsync(original, language, document.FilePath, preferences: _preferences.Current);
-            if (_closing || !Documents.Contains(document) || document.Editor.Text != original)
-            { Status.Text = "문서가 변경되어 정렬 결과를 적용하지 않았습니다."; return; }
-            if (formatted == original) { Status.Text = "이미 정렬된 문서입니다."; return; }
-            int caret = document.Editor.CaretOffset;
-            using (document.Editor.Document.RunUpdate())
-                document.Editor.Document.Replace(0, document.Editor.Document.TextLength, formatted);
-            document.Editor.CaretOffset = Math.Min(caret, formatted.Length);
-            document.Editor.Focus();
-            Status.Text = "문서 자동 정렬 완료 · Ctrl+Z로 되돌리기";
+            RopeTextSource? result = await Task.Run(async () =>
+            {
+                string original = snapshot.Text;
+                if (string.IsNullOrWhiteSpace(original)) return null;
+                string formatted = await new TextFormattingService().FormatAsync(original, language, path,
+                    cancellationToken: cancellation.Token, preferences: preferences, jsonSelection: selection);
+                if (formatted == original || cancellation.IsCancellationRequested) return null;
+                return new RopeTextSource(new Rope<char>(formatted));
+            });
+            if (!IsCurrent()) return;
+            if (result is null) { Status.Text = "정렬할 변경 사항이 없습니다."; return; }
+            _formatCancellation = null;
+            EndLinkedEditing();
+            int caret = editor.CaretOffset;
+            using (buffer.RunUpdate())
+            {
+                buffer.Replace(start, length, result);
+                if (selectionOnly) editor.Select(start, result.TextLength);
+                else editor.CaretOffset = Math.Min(caret, result.TextLength);
+            }
+            Status.Text = "자동 정렬 완료 · Ctrl+Z로 되돌리기";
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException or ArgumentException)
         {
+            if (!IsCurrent()) return;
             Status.Text = "자동 정렬을 완료하지 못했습니다.";
             AppDialogs.Alert(this, "문서 자동 정렬", "원문을 유지했습니다. 아래 내용을 확인해 주세요.", ex.Message);
+        }
+        finally
+        {
+            _formatCancellation = null;
+            if (Status.Text == progress) Status.Text = "자동 정렬 취소 · 원문 유지";
+            CommandManager.InvalidateRequerySuggested();
         }
     }
 
     private async Task RunAsync(Func<Task> action)
     {
-        if (_busy || Documents.Any(d => d.PdfView?.IsBusy == true)) return;
+        if (!CanRun) return;
         _busy = true;
         Root.IsEnabled = false;
         try { await action(); }
@@ -512,6 +570,7 @@ public partial class MainWindow : Window
         }
         if (e.Key == Key.Escape)
         {
+            if (_formatCancellation is not null) { _formatCancellation.Cancel(); e.Handled = true; return; }
             if (_linkedEditor is not null) { EndLinkedEditing(); e.Handled = true; return; }
             if (WorkspaceExplorer.IsKeyboardFocusWithin && WorkspaceExplorer.Workspace.HasQuery) return;
             if (SearchPanel.Visibility == Visibility.Visible) { OnHideSearch(sender, e); e.Handled = true; }
@@ -530,6 +589,7 @@ public partial class MainWindow : Window
     private void OnTabChanged(object sender, SelectionChangedEventArgs e)
     {
         if (e.Source != DocumentTabs) return;
+        _formatCancellation?.Cancel();
         EndLinkedEditing();
         RefreshSearch();
         if (ActiveDocument is { } document && WrapMenu is not null) WrapMenu.IsChecked = document.Editor.WordWrap;

@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using WookText.App;
 using WookText.Core;
 
@@ -66,7 +68,7 @@ internal static class FormattingChecks
         document.Editor.IsModified = false;
         var buffer = document.Editor.Document;
         EditorCommands.FormatDocument.Execute(null, window);
-        await Program.WaitForIdleAsync(window);
+        await Program.WaitUntilAsync(() => EditorCommands.FormatDocument.CanExecute(null, window));
         Check(document.Editor.Text != original && document.Editor.IsModified && ReferenceEquals(buffer, document.Editor.Document), "Format command must replace text in the original buffer and mark it dirty.");
         string formattedText = document.Editor.Text;
         document.Editor.Undo();
@@ -77,6 +79,48 @@ internal static class FormattingChecks
         await Program.RenderAsync(window, Path.Combine(output, "formatting.png"), 1240, 800);
         document.Editor.Undo();
         Check(document.Editor.Text == original, "Formatting unchanged text must not create an extra undo step.");
+        const string prefix = "로그\r\npayload=";
+        const string suffix = " end\r\n";
+        document.Editor.Text = prefix + original + suffix;
+        document.Editor.Select(prefix.Length, original.Length);
+        Check(EditorCommands.FormatJsonSelection.CanExecute(null, window), "A selected JSON fragment must be formattable in plain text.");
+        EditorCommands.FormatJsonSelection.Execute(null, window);
+        await Program.WaitUntilAsync(() => EditorCommands.FormatDocument.CanExecute(null, window));
+        Check(document.Editor.Text == prefix + formattedText.ReplaceLineEndings("\r\n") + suffix &&
+            document.Editor.SelectedText == formattedText.ReplaceLineEndings("\r\n"), "Only the fragment should change, respecting surrounding CRLF.");
+        document.Editor.Undo();
+        Check(document.Editor.Text == prefix + original + suffix, "One undo must restore the fragment.");
+        document.Editor.Select(0, 0);
+        Check(!EditorCommands.FormatJsonSelection.CanExecute(null, window), "An empty selection must not format the entire document.");
+        document.Editor.Select(0, prefix.Length);
+        EditorEditing.SelectBlock(document.Editor);
+        Check(!EditorCommands.FormatJsonSelection.CanExecute(null, window), "A rectangle is not a single JSON range.");
+        document.Editor.Select(0, 0);
+
+        string dense = "[" + string.Join(",", Enumerable.Repeat(original, 5000)) + "]";
+        document.Editor.Text = dense;
+        document.Editor.Select(0, dense.Length);
+        Task pending = window.FormatDocumentAsync(selectionOnly: true);
+        document.Editor.Select(0, 0);
+        await pending;
+        Check(document.Editor.Text == dense, "Changing the selection must discard the old result.");
+        pending = window.FormatDocumentAsync();
+        Check(document.Editor.IsEnabled && !EditorCommands.FormatDocument.CanExecute(null, window), "Allow edits but prevent duplicate requests.");
+        document.Editor.AppendText("EDIT");
+        await pending;
+        Check(document.Editor.Text == dense + "EDIT", "A late formatter must never discard a concurrent edit.");
+        document.Editor.Undo();
+        pending = window.FormatDocumentAsync();
+        window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Escape)
+        { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        await pending;
+        Check(document.Editor.Text == dense, "Escape must discard pending formatting.");
+        var watch = Stopwatch.StartNew();
+        await window.FormatDocumentAsync();
+        Check(buffer.LineCount > 5000 && document.Editor.CanUndo, "A compact JSON array must expand in the same buffer.");
+        Console.WriteLine($"JSON format and buffer update: {dense.Length} characters, {buffer.LineCount} lines, {watch.ElapsedMilliseconds} ms.");
+        document.Editor.Undo();
+        Check(document.Editor.Text == dense, "The entire dense JSON edit must undo together.");
         document.SetLanguage("json");
         document.Editor.Text = "{broken}";
         await DialogChecks.WithDialogAsync(() => EditorCommands.FormatDocument.Execute(null, window), dialog => dialog.Close());

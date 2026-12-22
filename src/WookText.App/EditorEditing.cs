@@ -19,13 +19,16 @@ public static class EditorEditing
     {
         if (editor.TextArea.Selection.IsEmpty) throw new InvalidOperationException("복사할 블록을 먼저 선택하세요. Alt+드래그 또는 Alt+Shift+방향키로 선택할 수 있습니다.");
         SelectBlock(editor);
-        // Keep empty rows: AvalonEdit's GetText omits leading empty segments.
-        string text = string.Join(Environment.NewLine, editor.TextArea.Selection.Segments.Select(s => editor.Document.GetText(s)));
         DataObject data = new();
-        data.SetText(text);
+        data.SetText(SelectedText(editor));
         data.SetData(RectangleSelection.RectangularSelectionDataType, new MemoryStream([1]));
         Clipboard.SetDataObject(data, true);
     }
+
+    // AvalonEdit's rectangular GetText omits leading empty segments.
+    internal static string SelectedText(TextEditor editor) => editor.TextArea.Selection is RectangleSelection rectangle
+        ? string.Join(Environment.NewLine, rectangle.Segments.Select(s => editor.Document.GetText(s)))
+        : editor.SelectedText;
 
     public static void PasteBlock(TextEditor editor, string text)
     {

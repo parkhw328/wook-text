@@ -8,9 +8,11 @@ Windows x64용 무료 텍스트·PDF 편집기입니다. 여러 문서를 탭으
 
 구문 강조, 들여쓰기 가이드, 문서 자동 정렬, 찾기·바꾸기, 미니맵, 직사각형 블록 편집과 미저장 작업 복원을 지원합니다. 자세한 조작은 앱의 F1 [설명서](docs/USER-GUIDE.md)와 [기능 안내](docs/FEATURES.md)에서 확인하세요.
 
-**공개 1.9.2:** [들여쓰기 가이드](docs/FEATURES.md#들여쓰기-가이드-192)와 현재 블록의 밝고 굵은 주황색 강조를 추가했습니다. 보기 메뉴·들여쓰기 설정에서 표시를 전환하고 다음 실행에도 유지합니다. 소스·공개 다운로드는 1.9.2이며 실제 Windows 화면·실행 미검증 범위는 [배포 안내](docs/RELEASING.md)에 구분했습니다.
+**1.10.0 배포 준비판**에서는 Ctrl+Shift+P로 원문·선택 영역·문서 미리보기를 [인쇄하거나 PDF로 저장](docs/FEATURES.md#인쇄와-pdf-저장-1100)할 수 있습니다. [JSON 자동 정렬](docs/FEATURES.md#문서-자동-정렬하기) 속도를 개선하고 선택한 JSON만 정렬하는 Ctrl+Alt+F를 추가했습니다. Windows 실행과 배포 준비 상황은 [배포 안내](docs/RELEASING.md)에 기록했습니다.
 
-**1.9.1부터:** 큰 한 줄 JSON·대량 로그의 [찾기 처리](docs/FEATURES.md#큰-json로그의-찾기-191)를 백그라운드 검색·결과 재사용·화면 범위 강조로 변경했습니다. 일치가 10,000개를 넘으면 전체 강조와 일괄 편집을 제한하고 이전/다음·개별 바꾸기는 유지합니다. 실제 Windows 입력·성능·새 화면·설치 검증의 미실행 범위는 [배포 안내](docs/RELEASING.md)에 구분했습니다.
+**공개 다운로드는 1.9.2입니다.** [들여쓰기 가이드](docs/FEATURES.md#들여쓰기-가이드-192)와 현재 블록의 주황색 강조를 지원합니다.
+
+**1.9.1부터:** 큰 한 줄 JSON·대량 로그의 [찾기 처리](docs/FEATURES.md#큰-json로그의-찾기-191)를 백그라운드 검색·결과 재사용·화면 범위 강조로 변경했습니다. 일치가 10,000개를 넘으면 전체 강조와 일괄 편집을 제한하고 이전/다음·개별 바꾸기는 유지합니다.
 
 비교 결과에서 줄 번호·변경 기호 없이 본문을 복사하고, [문서 탭 우클릭](docs/FEATURES.md#문서-탭-우클릭-190)으로 저장·여러 탭 닫기·파일 위치 열기를 사용할 수 있습니다.
 
@@ -20,7 +22,7 @@ PDF 읽기·검색·주석·페이지 조작·최상위 글자/이미지 개체 
 
 ![wText의 프로젝트 탐색기와 탭 편집 화면](docs/images/explorer.png)
 
-위 이미지는 이전 버전의 실제 Windows 검증 화면입니다. C#과 WPF로 개발하며 프로젝트 코드는 MIT 라이선스로 공개합니다.
+위 이미지는 Windows 11에서 촬영한 wText 1.10.0 화면입니다. C#과 WPF로 개발하며 프로젝트 코드는 MIT 라이선스로 공개합니다.
 
 ## 다운로드
 
@@ -29,7 +31,7 @@ PDF 읽기·검색·주석·페이지 조작·최상위 글자/이미지 개체 
 - [설치 파일 (.exe)](https://github.com/parkhw328/wook-text/releases/download/v1.9.2/wText-1.9.2-win-x64-setup.exe)
 - [무설치 ZIP](https://github.com/parkhw328/wook-text/releases/download/v1.9.2/wText-1.9.2-win-x64-portable.zip) — 전체 압축을 해제한 뒤 `wText.exe` 실행
 
-.NET·PDFium·WebView2 런타임이 포함되어 별도 런타임 설치 없이 실행할 수 있습니다. 설치 EXE와 ZIP은 각각 약 417~419 MiB이며, 최초 미리보기에서 WebView2 사용 조건을 확인합니다.
+.NET·PDFium·WebView2 런타임이 포함되어 별도 런타임 설치 없이 실행할 수 있습니다. 설치 EXE와 ZIP은 각각 약 417~419 MiB이며, 최초 미리보기 또는 인쇄·PDF 저장에서 WebView2 사용 조건을 확인합니다.
 
 [릴리스 목록](https://github.com/parkhw328/wook-text/releases) · [SHA-256 체크섬](https://github.com/parkhw328/wook-text/releases/download/v1.9.2/SHA256SUMS.txt)
 

@@ -42,8 +42,9 @@ internal static class LargeFileChecks
         Check(document.IsLargeFile && ticks > 0, "100 MiB load must build the buffer off the UI thread and enter large-file mode.");
         Check(document.Editor.SyntaxHighlighting is null && !document.Editor.WordWrap && !document.Editor.Options.ShowSpaces &&
             document.Minimap.Visibility == Visibility.Collapsed && !document.IndentationGuides.IsEnabled, "Expensive display features must be disabled before rendering.");
-        Check(!EditorCommands.DocumentPreview.CanExecute(null, window) && !EditorCommands.FormatDocument.CanExecute(null, window),
-            "Preview and formatting commands must be disabled.");
+        Check(!EditorCommands.DocumentPreview.CanExecute(null, window) && !EditorCommands.FormatDocument.CanExecute(null, window) &&
+            !EditorCommands.FormatJsonSelection.CanExecute(null, window) && !EditorCommands.PrintDocument.CanExecute(null, window),
+            "Preview, output and formatting commands must be disabled.");
         document.TogglePreview();
         Check(!document.PreviewVisible, "Direct preview entry must also reject a large buffer.");
         preferences.Update(preferences.Current with { FontSize = 15, WordWrap = true, ShowMinimap = true });

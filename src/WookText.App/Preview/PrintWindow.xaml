@@ -1,0 +1,27 @@
+<Window x:Class="WookText.App.Preview.PrintWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="인쇄 및 PDF 저장 — wText" Style="{StaticResource {x:Type Window}}"
+        Width="860" Height="720" MinWidth="560" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel x:Name="Layout" Margin="16">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <Label Content="출력 대상(_T)" Target="{Binding ElementName=TargetBox}" Foreground="{StaticResource Ink}" VerticalAlignment="Center" />
+      <ComboBox x:Name="TargetBox" MinWidth="170" Margin="8,0,18,0" AutomationProperties.Name="출력 대상">
+        <ComboBoxItem Content="편집기 원문" />
+        <ComboBoxItem x:Name="SelectionItem" Content="선택한 원문" />
+        <ComboBoxItem x:Name="PreviewItem" Content="문서 미리보기" />
+      </ComboBox>
+      <TextBlock x:Name="DocumentName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 Foreground="{StaticResource Bright}" FontWeight="SemiBold" />
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <Button DockPanel.Dock="Left" Content="닫기" IsCancel="True" MinWidth="76" />
+      <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" IsEnabled="False">
+        <Button x:Name="PrintButton" Content="인쇄…" MinWidth="90" Click="OnOutput" />
+        <Button x:Name="SaveButton" Content="PDF로 저장…" Margin="8,0,0,0" Click="OnOutput" Style="{StaticResource AccentButton}" />
+      </StackPanel>
+    </DockPanel>
+    <Border x:Name="PageHost" BorderBrush="{StaticResource Stroke}" BorderThickness="1" Background="{StaticResource Panel}" />
+  </DockPanel>
+</Window>

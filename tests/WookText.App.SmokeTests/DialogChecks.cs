@@ -108,21 +108,29 @@ internal static class DialogChecks
         Console.WriteLine("PASS: themed save, discard, cancel, Escape, window-close, encoding prompts, error details, and bounded dialog layouts.");
     }
 
-    internal static async Task WithDialogAsync(Action trigger, Action<AppDialogWindow> interact)
+    internal static Task WithDialogAsync(Action trigger, Action<AppDialogWindow> interact) =>
+        WithDialogAsync<AppDialogWindow>(trigger, interact);
+
+    internal static async Task WithDialogAsync<T>(Action trigger, Action<T> interact) where T : Window
     {
         TaskCompletionSource completion = new();
         DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(20) };
         DateTime deadline = DateTime.UtcNow.AddSeconds(10);
         timer.Tick += (_, _) =>
         {
-            AppDialogWindow? dialog = Application.Current.Windows.OfType<AppDialogWindow>().FirstOrDefault(w => w.IsVisible);
+            T? dialog = Application.Current.Windows.OfType<T>().FirstOrDefault(w => w.IsVisible);
             if (dialog is null)
             {
                 if (DateTime.UtcNow > deadline) { timer.Stop(); completion.TrySetException(new TimeoutException("The expected dialog did not appear.")); }
                 return;
             }
             timer.Stop();
-            try { interact(dialog); completion.TrySetResult(); }
+            try
+            {
+                interact(dialog);
+                Check(!dialog.IsVisible, "The test interaction must dismiss the dialog.");
+                completion.TrySetResult();
+            }
             catch (Exception ex) { dialog.Close(); completion.TrySetException(ex); }
         };
         timer.Start();

@@ -77,6 +77,8 @@ internal static class SearchPerformanceChecks
         List<int> cached = renderer.Offsets;
         FindNext();
         await window.SearchNavigationCompletion;
+        // ScrollViewer applies the requested offset in the next layout pass.
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(editor.SelectedText == "UNIQUE-END" && editor.HorizontalOffset > 0 && ReferenceEquals(cached, renderer.Offsets),
             "Cached navigation must reveal a far-right match without rescanning or recreating results.");
         Check(editor.Document.Version.CompareAge(version) == 0 && editor.CanUndo == canUndo,

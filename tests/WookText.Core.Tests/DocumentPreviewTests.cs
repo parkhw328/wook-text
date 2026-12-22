@@ -32,6 +32,34 @@ public sealed class DocumentPreviewTests
         string html = DocumentPreview.Build("# 제목\n\n<script>alert(1)</script>\n\n| A | B |\n|---|---|\n| 1 | 2 |", "note.md").Html;
         Assert.Contains("<h1>", html); Assert.Contains("<table>", html);
         Assert.DoesNotContain("<script>", html); Assert.Contains("&lt;script&gt;", html);
+        Assert.Contains("@media print", html);
+        Assert.Contains("white-space:pre-wrap;overflow-wrap:anywhere", html);
+    }
+
+    [Fact]
+    public void TextPage_SourceMarkupAndWhitespace_PrintsLiteralTextWithEditorTabs()
+    {
+        const string text = "\n  한글\t</div><script>alert('x')</script>&\r\n" + "😀";
+        string html = DocumentPreview.TextPage(text, 3).Html;
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("tab-size:3", html);
+        Assert.Contains("white-space:pre-wrap;overflow-wrap:anywhere", html);
+        string body = html[(html.IndexOf("<div>", StringComparison.Ordinal) + 5)..html.LastIndexOf("</div>", StringComparison.Ordinal)];
+        Assert.Equal(text, System.Net.WebUtility.HtmlDecode(body));
+    }
+
+    [Fact]
+    public void TextPage_LargeBuffer_RejectsBeforeEncoding() =>
+        Assert.Throws<IOException>(() => DocumentPreview.TextPage(new string('<', LargeFilePolicy.ThresholdCharacters), 4));
+
+    [Fact]
+    public void TextPage_InvalidHtmlCharacters_RejectsInsteadOfChangingText()
+    {
+        foreach (string text in new[] { "a\0b", "a\uD800b" })
+        {
+            Assert.Throws<IOException>(() => DocumentPreview.TextPage(text, 4));
+            Assert.Throws<IOException>(() => DocumentPreview.Build(text, "index.html"));
+        }
     }
 
     [Theory]

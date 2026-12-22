@@ -20,6 +20,16 @@ public static class PdfFileService
 
     public static string Fingerprint(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
+    public static async Task ExportAsync(string path, Stream pdf, string? expectedFingerprint, Func<byte[], Task<PdfInfo>> inspect)
+    {
+        if (!string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("파일 이름의 확장자는 .pdf여야 합니다.");
+        using LimitedReadStream limited = new(pdf, MaximumBytes);
+        using MemoryStream copy = new();
+        await limited.CopyToAsync(copy);
+        await SaveAsync(path, copy.ToArray(), expectedFingerprint, inspect);
+    }
+
     public static async Task<string> SaveAsync(string path, byte[] bytes, string? expectedFingerprint, Func<byte[], Task<PdfInfo>>? inspect = null)
     {
         if (bytes.Length > MaximumBytes) throw new IOException("PDF 파일 한도는 32 MiB입니다.");

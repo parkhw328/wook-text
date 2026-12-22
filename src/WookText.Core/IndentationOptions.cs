@@ -41,18 +41,18 @@ public static class IndentationService
         List<int> spaces = [];
         int tabs = 0;
         int mixed = 0;
-        using StringReader reader = new(text);
-        for (int line = 0; line < 2000 && reader.ReadLine() is { } value; line++)
+        int lines = 0;
+        foreach (ReadOnlySpan<char> value in text.AsSpan().EnumerateLines())
         {
-            if (string.IsNullOrWhiteSpace(value)) continue;
-            string content = value.TrimStart();
-            if (content.StartsWith('*') || content.StartsWith("//", StringComparison.Ordinal) || content.StartsWith('#')) continue;
+            if (++lines > 2000) break;
+            ReadOnlySpan<char> content = value.TrimStart();
+            if (content.IsEmpty || content[0] is '*' or '#' || content.StartsWith("//")) continue;
             int length = value.Length - content.Length;
             if (length == 0) continue;
-            ReadOnlySpan<char> prefix = value.AsSpan(0, length);
+            ReadOnlySpan<char> prefix = value[..length];
             if (prefix[0] == '\t') tabs++;
             else if (prefix.Contains('\t')) mixed++;
-            else if (!prefix.Contains('\t') && prefix.Length <= 128) spaces.Add(prefix.Length);
+            else if (length <= 128) spaces.Add(length);
         }
         int total = tabs + spaces.Count + mixed;
         if (total == 0) return fallback;

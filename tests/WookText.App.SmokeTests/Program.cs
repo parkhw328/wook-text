@@ -5,7 +5,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 using WookText.App;
+using WookText.App.Preview;
 using WookText.Core;
 
 namespace WookText.App.SmokeTests;
@@ -121,6 +124,8 @@ internal static class Program
         await IndentationGuideChecks.RunAsync(window, preferences, output);
         await GoToLineChecks.RunAsync(window, output);
         await HelpChecks.RunAsync(window, output);
+        // Check that undo returns to the saved JSON, not an unsaved navigation fixture.
+        await window.OpenFileAsync(modified);
         await ExperienceChecks.RunAsync(window, comparison, preferences, settingsPath, output);
         comparison.Close();
         await ComparisonChecks.RunAsync(preferences, output);
@@ -158,15 +163,29 @@ internal static class Program
                 foreach (GlyphRun run in GlyphRuns(child)) yield return run;
     }
 
-    internal static async Task RenderAsync(Window window, string path, int width, int height)
+    internal static async Task RenderAsync(Window window, string path, int width, int height, DocumentPreviewView? preview = null)
     {
         window.Width = width;
         window.Height = height;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        RenderElement((FrameworkElement)window.Content, path, includeMargin: true);
+        var content = (FrameworkElement)window.Content;
+        ImageDrawing? page = null;
+        if (preview is not null)
+        {
+            // VisualBrush cannot read WebView2's native child window. Capture its actual viewport separately.
+            var browser = Descendants<WebView2>(preview).Single();
+            using MemoryStream png = new();
+            await browser.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
+            png.Position = 0;
+            var frame = BitmapFrame.Create(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            Point origin = browser.TranslatePoint(new(), content);
+            origin.Offset(content.Margin.Left, content.Margin.Top);
+            page = new ImageDrawing(frame, new Rect(origin, browser.RenderSize));
+        }
+        RenderElement(content, path, includeMargin: true, page);
     }
 
-    internal static void RenderElement(FrameworkElement element, string path, bool includeMargin = false)
+    internal static void RenderElement(FrameworkElement element, string path, bool includeMargin = false, ImageDrawing? page = null)
     {
         element.UpdateLayout();
         Thickness margin = includeMargin ? element.Margin : new Thickness();
@@ -180,6 +199,7 @@ internal static class Program
             Vector offset = VisualTreeHelper.GetOffset(element);
             context.DrawRectangle((Brush)Application.Current.FindResource("Canvas"), null, new Rect(size));
             context.DrawRectangle(new VisualBrush(element) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(new Point(offset.X, offset.Y), element.RenderSize) }, null, new Rect(new Point(margin.Left, margin.Top), element.RenderSize));
+            if (page is not null) context.DrawDrawing(page);
         }
         bitmap.Render(drawing);
         PngBitmapEncoder encoder = new();
@@ -222,7 +242,7 @@ internal static class Program
         }
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
+    internal static async Task WaitUntilAsync(Func<bool> condition)
     {
         DateTime deadline = DateTime.UtcNow.AddSeconds(10);
         while (!condition())

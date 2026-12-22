@@ -18,8 +18,7 @@ public partial class MainWindow
 
     private void OnDocumentTabContextMenu(object sender, ContextMenuEventArgs e)
     {
-        if (sender is not TabItem { DataContext: EditorDocument document } tab || !Documents.Contains(document) ||
-            _busy || _closing || _closed || Documents.Any(d => d.PdfView?.IsBusy == true))
+        if (sender is not TabItem { DataContext: EditorDocument document } tab || !Documents.Contains(document) || !CanRun)
         { e.Handled = true; return; }
         DocumentTabs.SelectedItem = document;
         // The style's placeholder is shared. Keep document closures on this tab only,

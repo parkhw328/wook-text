@@ -31,7 +31,7 @@ internal static class GoToLineChecks
             ApplicationCommands.Find.Execute(null, window);
             await Program.WaitForIdleAsync(window);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            await WithDialogAsync(() => ((RoutedCommand)shortcut.Command).Execute(null, (IInputElement)window.FindName("FindBox")), dialog =>
+            await DialogChecks.WithDialogAsync<GoToLineWindow>(() => ((RoutedCommand)shortcut.Command).Execute(null, (IInputElement)window.FindName("FindBox")), dialog =>
             {
                 TextBox box = (TextBox)dialog.FindName("PositionBox");
                 Check(dialog.Owner == window && box.IsKeyboardFocusWithin && box.SelectionLength == box.Text.Length,
@@ -58,7 +58,7 @@ internal static class GoToLineChecks
             editor.Undo();
             Check(!editor.CanUndo && editor.Document.GetText(0, 5) == "first", "Undo after moving must still undo the earlier edit.");
 
-            await WithDialogAsync(() =>
+            await DialogChecks.WithDialogAsync<GoToLineWindow>(() =>
             {
                 ((MenuItem)ItemsControl.ItemsControlFromItemContainer(menu)).IsSubmenuOpen = true;
                 ((IInvokeProvider)new MenuItemAutomationPeer(menu).GetPattern(PatternInterface.Invoke)).Invoke();
@@ -83,7 +83,7 @@ internal static class GoToLineChecks
         int caret = editor.CaretOffset;
         foreach (bool escape in new[] { false, true })
         {
-            await WithDialogAsync(() => EditorCommands.GoToLine.Execute(null, window), dialog =>
+            await DialogChecks.WithDialogAsync<GoToLineWindow>(() => EditorCommands.GoToLine.Execute(null, window), dialog =>
             {
                 ((TextBox)dialog.FindName("PositionBox")).Text = "3";
                 if (escape)
@@ -94,45 +94,20 @@ internal static class GoToLineChecks
             Check(editor.CaretOffset == caret && editor.SelectionStart == 1 && editor.SelectionLength == 1,
                 "Escape and the window close button must leave the original location and selection intact.");
         }
+        window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Escape)
+        { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        Check(!((Border)window.FindName("SearchPanel")).IsVisible, "Escape must close the search opened before navigation.");
         Console.WriteLine("PASS: Ctrl+G/menu navigation, search focus, line/column validation, empty/CRLF/LF/CR/wrapped documents, cancel and undo preservation.");
     }
 
     internal static async Task NavigateAsync(MainWindow window, string input)
     {
-        await WithDialogAsync(() => EditorCommands.GoToLine.Execute(null, window), dialog =>
+        await DialogChecks.WithDialogAsync<GoToLineWindow>(() => EditorCommands.GoToLine.Execute(null, window), dialog =>
         {
             ((TextBox)dialog.FindName("PositionBox")).Text = input;
             Accept(dialog);
         });
         await Program.WaitForIdleAsync(window);
-        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-    }
-
-    private static async Task WithDialogAsync(Action trigger, Action<GoToLineWindow> interact)
-    {
-        TaskCompletionSource completion = new();
-        DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(20) };
-        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
-        timer.Tick += (_, _) =>
-        {
-            GoToLineWindow? dialog = Application.Current.Windows.OfType<GoToLineWindow>().FirstOrDefault(w => w.IsVisible);
-            if (dialog is null)
-            {
-                if (DateTime.UtcNow > deadline) { timer.Stop(); completion.TrySetException(new TimeoutException("Line navigation dialog did not appear.")); }
-                return;
-            }
-            timer.Stop();
-            try
-            {
-                interact(dialog);
-                Check(!dialog.IsVisible, "The test interaction must dismiss the dialog.");
-                completion.TrySetResult();
-            }
-            catch (Exception ex) { dialog.Close(); completion.TrySetException(ex); }
-        };
-        timer.Start();
-        try { trigger(); await completion.Task; }
-        finally { timer.Stop(); }
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 

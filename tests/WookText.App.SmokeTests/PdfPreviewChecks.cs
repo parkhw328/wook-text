@@ -7,6 +7,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using WookText.App;
+using WookText.App.Pdf;
+using WookText.App.Preview;
 using WookText.Core;
 using WookText.Core.Pdf;
 using WookText.Testing;
@@ -31,6 +33,7 @@ internal static class PdfPreviewChecks
         EditorDocument tab = window.ActiveTab!;
         Check(tab.IsPdf && window.ActiveDocument is null && tab.Editor.IsReadOnly, "PDF must bypass text decoding and text editing commands.");
         Check(!EditorCommands.GoToLine.CanExecute(null, window), "Text line navigation must be disabled for PDF tabs.");
+        Check(!EditorCommands.PrintDocument.CanExecute(null, window), "A PDF tab must never print its placeholder editor.");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var pdf = tab.PdfView!;
         await pdf.Rendering;
@@ -64,12 +67,12 @@ internal static class PdfPreviewChecks
         MenuItem pages = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "페이지"));
         MenuItem rotate = pages.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "페이지 회전"));
         rotate.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        await WaitAsync(() => !pdf.IsBusy);
+        await Program.WaitUntilAsync(() => !pdf.IsBusy);
         Check(tab.IsModified && !pdf.Bytes.SequenceEqual(original), "Page rotation must mark the PDF tab modified.");
         await pdf.UndoAsync(); Check(pdf.Bytes.SequenceEqual(original) && !tab.IsModified, "Undo must restore the original PDF and saved state.");
         await pdf.RedoAsync(); Check(tab.IsModified, "Redo must restore the page edit.");
         ApplicationCommands.Save.Execute(null, window);
-        await WaitAsync(() => !tab.IsModified);
+        await Program.WaitUntilAsync(() => !tab.IsModified);
         Check((await File.ReadAllBytesAsync(pdfPath)).SequenceEqual(pdf.Bytes), "Ctrl+S must save PDF bytes, never the placeholder editor text.");
         pdf.ExitTool();
         await Program.RenderAsync(window, Path.Combine(output, "pdf-reader.png"), 1200, 800);
@@ -90,7 +93,8 @@ internal static class PdfPreviewChecks
         Check(JsonSerializer.Deserialize<string>(await markdown.PreviewView.Browser!.ExecuteScriptAsync("document.body.innerText"))!.Contains("새 내용"), "Preview must track live edits.");
         Check(JsonSerializer.Deserialize<double>(await markdown.PreviewView.Browser!.ExecuteScriptAsync("window.scrollY")) >= 350, "Live preview must retain the reader's scroll position.");
         await markdown.PreviewView.Browser.ExecuteScriptAsync("window.scrollTo(0,0)");
-        await Program.RenderAsync(window, Path.Combine(output, "markdown-preview.png"), 1200, 800);
+        await Program.RenderAsync(window, Path.Combine(output, "markdown-preview.png"), 1200, 800, markdown.PreviewView);
+        await CheckOutputAsync(window, markdown, preferences, directory, pdfPath, output);
         string htmlPath = Path.Combine(directory, "layout.html");
         await File.WriteAllTextAsync(Path.Combine(directory, "layout.css"), "#layout{display:grid;grid-template-columns:1fr 1fr;color:rgb(218,112,44)}");
         await File.WriteAllTextAsync(htmlPath, "<link rel='stylesheet' href='layout.css'><main id='layout'><h1>HTML 미리보기</h1><p>CSS 배치</p></main><script>document.body.innerHTML='SCRIPT RAN'</script>");
@@ -102,7 +106,7 @@ internal static class PdfPreviewChecks
         Check(html.PreviewView.Browser is { Settings.IsScriptEnabled: false }, "HTML document scripts must be disabled.");
         Check(JsonSerializer.Deserialize<string>(await html.PreviewView.Browser!.ExecuteScriptAsync("getComputedStyle(document.getElementById('layout')).display")) == "grid", "Local CSS must render layout.");
         Check(JsonSerializer.Deserialize<string>(await html.PreviewView.Browser.ExecuteScriptAsync("document.body.innerText"))!.Contains("HTML 미리보기"), "Document script must not replace the layout.");
-        await Program.RenderAsync(window, Path.Combine(output, "html-preview.png"), 1200, 800);
+        await Program.RenderAsync(window, Path.Combine(output, "html-preview.png"), 1200, 800, html.PreviewView);
         // The fixture's settings directory gives it a browser profile isolated from real editor windows.
         uint browserId = html.PreviewView.Browser.BrowserProcessId;
         using (Process browser = Process.GetProcessById(checked((int)browserId)))
@@ -110,7 +114,7 @@ internal static class PdfPreviewChecks
             browser.Kill(entireProcessTree: true);
             await browser.WaitForExitAsync();
         }
-        await WaitAsync(() => html.PreviewView.LastError is not null);
+        await Program.WaitUntilAsync(() => html.PreviewView.LastError is not null);
         Check(window.IsVisible && html.Editor.Text.Contains("HTML 미리보기"), "A failed preview browser must preserve the window and source buffer.");
         html.Editor.AppendText("<p>프로세스 복구 확인</p>");
         await html.PreviewView.RenderAsync();
@@ -138,6 +142,69 @@ internal static class PdfPreviewChecks
         Check(restored.Documents.Any(d => d.PreviewView?.Kind == PreviewKind.Json && d.Editor.Text.Contains("updated")), "The manually selected preview format must restore.");
         restored.Close(); await restored.ClosingCompletion;
         await VerifyFailedPdfRestorationAsync(directory);
+    }
+
+    private static async Task CheckOutputAsync(MainWindow window, EditorDocument document, EditorPreferencesService preferences,
+        string directory, string openPdf, string output)
+    {
+        Check(window.InputBindings.OfType<KeyBinding>().Any(b => b.Key == Key.P && b.Modifiers == ModifierKeys.Control && b.Command == EditorCommands.FindFile),
+            "Ctrl+P must retain workspace search.");
+        Check(window.InputBindings.OfType<KeyBinding>().Any(b => b.Key == Key.P && b.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)
+            && b.Command == EditorCommands.PrintDocument), "Ctrl+Shift+P must open print and export.");
+        Button shortcut = Descendants<Button>(document.PreviewView!).Single(b => b.Command == EditorCommands.PrintDocument);
+        await DialogChecks.WithDialogAsync<PrintWindow>(() => EditorCommands.PrintDocument.Execute(shortcut.CommandParameter, shortcut), dialog =>
+        {
+            Check(((ComboBox)dialog.FindName("TargetBox")).SelectedIndex == 2, "Preview must initially target the rendered document.");
+            dialog.Close();
+        });
+        await Program.WaitForIdleAsync(window);
+        document.Editor.AppendText("\n\nLATEST-CONTENT");
+        document.Editor.Select(0, 0);
+        EditorPreferencesService fresh = new(new PreferencesStore(Path.Combine(directory, "before-consent.json")));
+        PrintWindow first = new(window, document, fresh, false);
+        Program.ShowOffscreen(first);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(first.Page.Browser is null && !((Button)first.FindName("PrintButton")).IsEnabled &&
+            !((Button)first.FindName("SaveButton")).IsEnabled && !((ComboBoxItem)first.FindName("SelectionItem")).IsEnabled,
+            "Do not initialize WebView2 or allow output before consent, or offer an empty selection.");
+        first.Close();
+        document.Editor.Select(0, 7);
+        string text = document.Editor.Text, selection = document.Editor.SelectedText;
+        var version = document.Editor.Document.Version;
+        PrintWindow print = new(window, document, preferences, false);
+        Program.ShowOffscreen(print);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await print.Page.Rendering;
+        var target = (ComboBox)print.FindName("TargetBox");
+        var save = (Button)print.FindName("SaveButton");
+        Check(save.IsEnabled && target.SelectedIndex == 0 && print.Page.Browser!.Settings.IsScriptEnabled == false,
+            "Output must start with the escaped source and scripts disabled.");
+        string source = Path.Combine(directory, "source.pdf");
+        await print.SavePdfAsync(source);
+        byte[] bytes = await File.ReadAllBytesAsync(source);
+        Check((await PdfBackend.InspectAsync(bytes)).PageCount > 1 && (await PdfBackend.SearchAsync(bytes, "#", true, default)).Length > 0,
+            "Source export must include literal Markdown and every page.");
+        await Program.RenderAsync(print, Path.Combine(output, "print-source.png"), 860, 720, print.Page);
+        target.SelectedIndex = 2;
+        target.SelectedIndex = 1;
+        Check(!save.IsEnabled, "Switching targets must invalidate the previous page immediately.");
+        await print.Page.Rendering;
+        Check(JsonSerializer.Deserialize<string>(await print.Page.Browser!.ExecuteScriptAsync("document.body.textContent")) == selection,
+            "Only the most recently selected output may become ready.");
+        target.SelectedIndex = 2;
+        await print.Page.Rendering;
+        string rendered = Path.Combine(directory, "preview.pdf");
+        await print.SavePdfAsync(rendered);
+        bytes = await File.ReadAllBytesAsync(rendered);
+        Check((await PdfBackend.SearchAsync(bytes, "#", true, default)).Length == 0 &&
+            (await PdfBackend.SearchAsync(bytes, "LATEST-CONTENT", true, default)).Length == 1, "Rendered PDF must use the latest unsaved Markdown.");
+        try { await print.SavePdfAsync(openPdf); throw new Exception("An open PDF was overwritten."); }
+        catch (FileConflictException) { }
+        await Program.RenderAsync(print, Path.Combine(output, "print-preview.png"), 560, 460, print.Page);
+        print.Close();
+        Check(document.Editor.Document.Version.CompareAge(version) == 0 && document.Editor.Text == text &&
+            document.Editor.SelectedText == selection && document.Editor.CanUndo && document.IsModified && document.PreviewVisible,
+            "Printing must not touch the source, selection, undo, dirty state or preview.");
     }
 
     private static async Task VerifyFailedPdfRestorationAsync(string directory)
@@ -170,11 +237,6 @@ internal static class PdfPreviewChecks
         Check(saved.Documents.Single(d => d.Kind == "text").Text.EndsWith("계속 편집"), "Other documents must remain editable and checkpoint correctly.");
     }
 
-    private static async Task WaitAsync(Func<bool> predicate)
-    {
-        for (int i = 0; i < 1000; i++) { if (predicate()) return; await Task.Delay(10); }
-        throw new InvalidOperationException("PDF operation timed out.");
-    }
     private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

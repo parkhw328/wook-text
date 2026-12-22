@@ -43,6 +43,7 @@ public static class DocumentPreview
     public static PreviewContent Build(string text, string? path, PreviewKind kind = PreviewKind.Auto, string? language = null)
     {
         if (text.Length > MaximumCharacters) throw new IOException("미리보기는 1,000,000자까지 지원합니다. 원문은 계속 편집할 수 있습니다.");
+        ValidatePageText(text);
         if (kind == PreviewKind.Auto) kind = Detect(path, language) ?? throw new NotSupportedException("자동 미리보기를 지원하지 않는 형식입니다. 위 목록에서 표시할 형식을 선택하세요.");
         string html = kind switch
         {
@@ -73,6 +74,25 @@ public static class DocumentPreview
 
     public static string ContentSecurityPolicy => "default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-same-origin allow-popups";
 
+    public static PreviewContent TextPage(string text, int tabSize)
+    {
+        if (text.Length >= LargeFilePolicy.ThresholdCharacters) throw new IOException("대용량 문서는 출력할 수 없습니다.");
+        ValidatePageText(text);
+        // A div preserves even the first newline, which HTML strips after a pre start tag.
+        return new(PreviewKind.Html, "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><style>" +
+            "body{margin:0;padding:16px;background:white;color:black;font:11pt/1.5 Consolas,'Malgun Gothic',monospace}" +
+            "div{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:" + Math.Clamp(tabSize, 1, 8) + "}" +
+            "@media print{body{padding:0}}</style><body><div>" + Encode(text) + "</div></body></html>");
+    }
+
+    private static void ValidatePageText(string text)
+    {
+        // The HTML parser drops NULs and encoders may silently replace unpaired surrogates.
+        if (text.Contains('\0')) throw new IOException("널 문자가 포함되어 있어 표시할 수 없습니다.");
+        try { TextFileEncoding.Utf8.GetEncoding().GetByteCount(text); }
+        catch (EncoderFallbackException ex) { throw new IOException("올바르지 않은 유니코드 문자가 있어 표시할 수 없습니다.", ex); }
+    }
+
     private static string Encode(string text) => WebUtility.HtmlEncode(text);
     private static string Wrap(string body) => "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>" +
         "html{color-scheme:dark}body{margin:24px;background:#181818;color:#dedcd5;font:15px/1.65 'Noto Sans KR','Segoe UI',sans-serif;overflow-wrap:anywhere}" +
@@ -80,6 +100,9 @@ public static class DocumentPreview
         "table{border-collapse:collapse}td,th{border:1px solid #555;padding:6px 12px;white-space:pre-wrap;vertical-align:top}th{background:#303030}" +
         "pre,code{font-family:'JetBrains Mono',Consolas,monospace;background:#252525}pre{padding:14px;overflow:auto}blockquote{margin-left:0;border-left:3px solid #da702c;padding-left:16px;color:#bbb}" +
         "details{margin-left:16px}summary{cursor:pointer}details>div{margin-left:18px}.key{color:#efb985}.value{color:#a6cba5}" +
+        "@media print{html{color-scheme:light}body{margin:0}body,pre,code,th{background:white;color:black}" +
+        "a,blockquote,.key,.value{color:#222}pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;padding:0}" +
+        "h1,h2,h3,summary{break-after:avoid}tr,img{break-inside:avoid}table{max-width:100%}td,th{padding:3px 5px}}" +
         "</style></head><body>" + body + "</body></html>";
 
     private static XDocument ReadXml(string text)

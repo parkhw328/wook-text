@@ -92,6 +92,33 @@ public sealed class PdfTests
     }
 
     [Fact]
+    public async Task ExportAsync_ValidInvalidAndConflictingCopies_OnlyReplacesValidatedDestination()
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        string path = Path.Combine(directory, "문서.PDF");
+        Task<PdfInfo> Inspect(byte[] bytes) => Task.FromResult(PdfEngine.Inspect(bytes));
+        Task Export(byte[] bytes, string? fingerprint, string? destination = null) =>
+            PdfFileService.ExportAsync(destination ?? path, new MemoryStream(bytes), fingerprint, Inspect);
+        try
+        {
+            byte[] first = Sample(1), second = Sample(2);
+            await Export(first, null);
+            LoadedPdfFile saved = await PdfFileService.ReadAsync(path);
+            Assert.Equal(first, saved.Bytes);
+            await Assert.ThrowsAsync<IOException>(() => Export("broken"u8.ToArray(), saved.Fingerprint));
+            await Assert.ThrowsAsync<IOException>(() => Export(second, null, path + ".txt"));
+            await Assert.ThrowsAsync<IOException>(() => Export(new byte[PdfFileService.MaximumBytes + 1], saved.Fingerprint));
+            await Assert.ThrowsAsync<FileConflictException>(() => Export(second, null));
+            Assert.Equal(first, await File.ReadAllBytesAsync(path));
+            await Export(second, saved.Fingerprint);
+            await Assert.ThrowsAsync<FileConflictException>(() => Export(first, saved.Fingerprint));
+            Assert.Equal(second, await File.ReadAllBytesAsync(path));
+            Assert.Single(Directory.GetFiles(directory));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Fact]
     public async Task Save_ExternalChange_LeavesOriginalUntouched()
     {
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".pdf");

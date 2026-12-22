@@ -2,6 +2,43 @@
 
 > 2026-11-11 로컬 정리: 최신 1.8.2 산출물과 검증 자료를 보존하고 이전 버전 artifacts를 삭제했다. 아래 과거 버전의 로컬 경로는 당시 검증 이력이다. 공개 릴리스는 변경하지 않았다.
 
+## 1.10.0 Windows 검증 (2026-12-22)
+
+사용자가 준비한 Windows VM에 설치하고 문제가 없으면 커밋·푸시·새 버전 공개까지 진행하도록 요청했다. 아래 로컬 검토판의 미공개 결정을 변경한다. GitHub Actions는 중단 상태로 두고 로컬에서 검증한다.
+
+- 한국어 Windows 11 Pro x64에서 .NET SDK 10.0.401, 기존 잠금 파일과 로컬 패키지, Node.js 26.10.0, Prettier 3.9.6, WebView2 156.0.4314.58을 사용했다. `scripts/build.ps1`의 Release 빌드 경고·오류 0개, Core **365/365**, 설치 목록 **3/3**, WPF 전체 검사를 통과했다. Linux에서 실패했던 6개도 Windows에서 통과했다.
+- WPF의 한 줄 JSON 460,001자(객체 5,000개)를 55,002줄로 정렬하고 편집 버퍼를 교체하는 데 빌드 검사에서 35 ms, 격리 설치본에서 226 ms가 걸렸다. 각 1회 측정으로 화면 표시 시간과 붙여넣기는 제외한다. 편집·Esc 취소, 선택 정렬, 한 번의 실행 취소, 200만 줄 검색과 100 MiB 파일 열기·저장·복원을 확인했다.
+- 사용자별 설정에 테스트 데이터를 남기지 않도록 분리했다. 설치한 앱에서 Ctrl+Shift+P로 출력 대상을 바꾸고 Microsoft Print to PDF로 인쇄했다. 직접 저장한 A4 PDF와 비교해 한글·표·마지막 줄을 확인했다. 선택한 한 줄만 따로 저장했고 WPF에서 여러 쪽 PDF의 재열기와 저장 충돌 거부도 검사했다.
+- WPF 검사에서 가로 스크롤 반영 시점, 줄 이동 후 검색창 닫기, 설정 검사 대상과 직사각형 복사 기댓값을 바로잡았다. `scripts/update-screenshots.ps1`로 [기능 안내](FEATURES.md)에 사용할 Windows 화면 28개를 갱신했다. WebView2 본문은 브라우저에서 직접 캡처했다.
+- 일반 설치본을 새로 설치해 실행했다. 별도 이름의 설치본은 Windows에서 `scripts/package.ps1 -SmokeInstaller`로 생성한 뒤 `scripts/test-installer.ps1 -PreviousSmokeInstaller artifacts\installer\wText-1.9.2-win-x64-setup-smoke.exe`로 검사했다. 이전 버전은 1.9.2 게시 폴더에서 만든 격리 설치본이다. 업그레이드·설치 폴더의 WPF 실행·바로가기 선택 유지·잠긴 DLL과 실행 중 앱 보호·잔여물 복구·제거와 사용자 파일 보존을 확인했다. 재설치 1회는 1.16초가 걸렸으며 변경 없는 `msedge.dll`을 다시 쓰지 않았다.
+- VM에 물리 프린터를 연결하지 않았다. 실제 종이 출력·프린터별 설정, 다양한 DPI와 한글 IME 조합 입력, Windows 10은 별도 검증 대상이다.
+
+## 1.10.0 초기 로컬 검토 기록 (2026-12-22)
+
+편집기 원문·선택한 원문·문서 미리보기를 인쇄하거나 PDF로 저장한다. 한 줄 JSON 정렬을 개선하고 선택한 JSON만 정렬하는 명령을 추가했다. [사용법](FEATURES.md#인쇄와-pdf-저장-1100)과 [개발·검증 방법](DEVELOPMENT.md#인쇄pdf-저장과-json-정렬-검증-1100)을 함께 갱신했다. 공개 다운로드는 [1.9.2](https://github.com/parkhw328/wook-text/releases/tag/v1.9.2)로 유지한다.
+
+### 빌드 및 검사
+
+- `32727bcade7536bd69067c9644a29ac10018b4eb` 위 **미커밋 작업 트리**를 Linux에서 .NET SDK 10.0.401로 빌드했다. 정보 버전은 기준 커밋을 포함한다. 잠금 파일과 로컬 캐시를 사용했고 이 빌드에서는 NuGet 감사 조회를 껐다. Git 커밋·푸시·태그·GitHub 릴리스·CI 실행은 하지 않았다.
+- Core는 **365개 중 359개 통과**했다. 변경 전 343개 중 337개가 통과했고, 작업 폴더 경로·숨김·정렬과 설정/세션 파일 잠금 관련 기존 6개 실패가 동일하다. 추가한 22개는 모두 통과했다. 정렬·들여쓰기·미리보기·PDF·F1 묶음 104개, 비UI 정렬 예제 12종, 설치 목록 검사 3개도 통과했다. 앱 및 WPF 검사 프로젝트의 Windows 대상 Release 빌드는 경고·오류 0개다.
+- 520,001자의 한 줄 JSON 배열을 일반 텍스트로 예열 후 각 5회 정렬했다. 최종 중앙값은 구버전 Prettier 경로 **316.49 ms**, .NET 경로 **3.00 ms**다. 먼저 수행한 비교까지 포함한 중앙값 범위는 각각 300.24~326.69 ms와 3.00~12.71 ms다. Linux Node.js 26.15.1과 고정 Prettier 3.9.6을 사용했다. Windows 배포본의 Node.js는 26.10.0이다. 이 수치는 정렬 함수만 측정한 값이다. AvalonEdit 버퍼의 교체·실행 취소도 별도로 확인했다.
+- Linux Chromium 151에서 실제 출력용 HTML과 콘텐츠 보안 정책으로 A4 PDF 9개를 만들었다. 원문·Markdown·HTML·SVG·JSON·XML·CSV·긴 코드·여러 쪽 문서를 저장 경로로 내보내 PDFium으로 다시 열었다. 한글과 태그의 문자 표시, 500자 연속 문자열, 5쪽 문서 끝을 확인했다.
+
+### 로컬 패키지
+
+`artifacts/distribution/wText-1.10.0/`에 아래 두 파일과 `SHA256SUMS.txt`가 있다. Windows x64 자체 포함 게시와 NSIS 3.13을 사용했다.
+
+| 파일 | 바이트 | SHA-256 |
+| --- | ---: | --- |
+| `wText-1.10.0-win-x64-setup.exe` | 436,948,989 | `cf264980f6189e4d2557db2130a21ed55406ce72661ec3197eeda8065f420f97` |
+| `wText-1.10.0-win-x64-portable.zip` | 438,451,116 | `b0d2adc9871c984118f1a239706cc570c34e54349d22c5dad654ea8cde6157fa` |
+
+앱·설치 파일 버전 1.10.0.0과 SHA-256, ZIP CRC·전체 802개 파일의 게시 폴더 일치, WebView2 원본 257개, PDFium·WebView2Loader, 라이선스·변경 이력·내장 F1 설명서, PDF 작업 프로세스 진입점을 확인했다. 검증 자료는 `artifacts/verification/1.10.0/`의 `test-summary.json`, `benchmark-final.log`, `render-check.log`, `windows-build.log`, `publish.log`, `metadata-check.log`, `package-linux.log`, `package-verification.json`, `source-manifest.json`과 `document-check.json`에 보관한다.
+
+### 초기 검토 시점의 미실행 항목
+
+Linux에서 WPF와 Windows WebView2를 실행할 수 없어 실제 입력·한글 IME·DPI·정렬 체감 성능, 인쇄 창·프린터·직접 PDF 저장, 설치·업그레이드·제거는 검증하지 않았다. Windows에서 `scripts/build.ps1`과 격리 설치 검사를 실행하고 `print-source.png`·`print-preview.png`의 본문과 조작부를 확인한 뒤 문서에 반영한다. 기존 Windows 이미지는 그대로 두었다. 공개 요청이 있으면 확정 커밋에서 다시 패키징하고 공개 파일을 검증한다.
+
 ## 1.9.2 공개 배포 상태 (2026-12-02)
 
 사용자가 들여쓰기 가이드 개선의 커밋·푸시·릴리스를 명시적으로 요청했다. 아래 미공개 유지 결정을 변경하고 [wText 1.9.2](https://github.com/parkhw328/wook-text/releases/tag/v1.9.2)를 최신 정식 릴리스로 공개했다. 소스·공개 다운로드는 **1.9.2**이며 실제 Windows 실행 미검증과 CI 중단은 유지한다. 공개 요청을 Windows 가독성·동작 확인으로 확대하지 않는다.

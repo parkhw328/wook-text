@@ -75,7 +75,8 @@ internal static class ComparisonChecks
             left.TextArea.Selection = new RectangleSelection(left.TextArea, new TextViewPosition(2, 1), new TextViewPosition(5, 3));
             ApplicationCommands.Copy.Execute(null, left.TextArea);
             lastCopied = Clipboard.GetText();
-            Check(lastCopied is not null && lastCopied.StartsWith("al\r\n\r\n", StringComparison.Ordinal) &&
+            // The final row starts with a four-column tab, so the rectangle spans five columns.
+            Check(lastCopied == "alpha\r\n\r\n\t+" &&
                 Clipboard.ContainsData(RectangleSelection.RectangularSelectionDataType),
                 "Rectangle copy must preserve real empty rows and the block format while excluding imaginary rows.");
             left.SelectAll();

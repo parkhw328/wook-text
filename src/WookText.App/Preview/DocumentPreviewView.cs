@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Xml;
+using ICSharpCode.AvalonEdit.Document;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using WookText.Core;
@@ -17,6 +18,7 @@ public sealed class DocumentPreviewView : DockPanel, IDisposable
     private sealed record FormatOption(PreviewKind Kind, string Label);
     private readonly EditorPreferencesService _preferences;
     private readonly string _profileFolder;
+    private readonly bool _printing;
     public string? LastError { get; private set; }
     private readonly ComboBox _format = new() { MinWidth = 100, Margin = new Thickness(6) };
     private readonly TextBlock _status = new() { Margin = new Thickness(8), TextWrapping = TextWrapping.Wrap };
@@ -32,8 +34,8 @@ public sealed class DocumentPreviewView : DockPanel, IDisposable
     private ulong _navigationId;
     private long _version;
     private bool _disposed;
-    private string _text = "";
-    private string? _path, _language;
+    private Func<PreviewKind, PreviewContent> _build = kind => DocumentPreview.Build("", null, kind);
+    private string? _path;
     private Uri? _pageUri;
     private string? _resourceDocumentPath;
     private PreviewKind? _displayedKind;
@@ -47,49 +49,93 @@ public sealed class DocumentPreviewView : DockPanel, IDisposable
         set => _format.SelectedValue = Enum.IsDefined(value) ? value : PreviewKind.Auto;
     }
     public event EventHandler? Changed;
+    internal event Action<bool>? ReadyChanged;
 
-    public DocumentPreviewView(EditorPreferencesService preferences)
+    public DocumentPreviewView(EditorPreferencesService preferences, bool printing = false)
     {
         _preferences = preferences;
         _profileFolder = Path.Combine(Path.GetDirectoryName(preferences.StoragePath)!, "preview-webview2");
-        WrapPanel header = new();
-        header.Children.Add(new TextBlock { Text = "미리보기", Margin = new Thickness(8), VerticalAlignment = VerticalAlignment.Center });
-        _format.ItemsSource = Enum.GetValues<PreviewKind>().Select(k => new FormatOption(k, DocumentPreview.Label(k))).ToArray();
-        _format.DisplayMemberPath = nameof(FormatOption.Label); _format.SelectedValuePath = nameof(FormatOption.Kind); Kind = PreviewKind.Auto;
-        header.Children.Add(_format);
-        Button refresh = new() { Content = "새로 고침", Margin = new Thickness(4) };
-        refresh.Click += (_, _) => Rendering = RenderAsync(); header.Children.Add(refresh);
-        SetDock(header, Dock.Top); Children.Add(header);
+        _printing = printing;
+        if (!printing)
+        {
+            WrapPanel header = new();
+            header.Children.Add(new TextBlock { Text = "미리보기", Margin = new Thickness(8), VerticalAlignment = VerticalAlignment.Center });
+            _format.ItemsSource = Enum.GetValues<PreviewKind>().Select(k => new FormatOption(k, DocumentPreview.Label(k))).ToArray();
+            _format.DisplayMemberPath = nameof(FormatOption.Label); _format.SelectedValuePath = nameof(FormatOption.Kind); Kind = PreviewKind.Auto;
+            header.Children.Add(_format);
+            header.Children.Add(new Button
+            {
+                Content = "인쇄 · PDF…",
+                Margin = new Thickness(4),
+                Command = EditorCommands.PrintDocument,
+                CommandParameter = this
+            });
+            header.Children.Add(RefreshButton());
+            SetDock(header, Dock.Top);
+            Children.Add(header);
+            _format.SelectionChanged += (_, _) => { Changed?.Invoke(this, EventArgs.Empty); Schedule(); };
+            _timer.Tick += (_, _) => Rendering = RenderAsync();
+            Loaded += (_, _) => Schedule();
+            Unloaded += (_, _) => _timer.Stop();
+        }
         SetDock(_status, Dock.Bottom); Children.Add(_status);
         _notice.Children.Add(_message); _notice.Children.Add(_noticeActions);
         _body.Children.Add(_notice); Children.Add(_body);
-        _format.SelectionChanged += (_, _) => { Changed?.Invoke(this, EventArgs.Empty); Schedule(); };
-        _timer.Tick += (_, _) => Rendering = RenderAsync();
-        Loaded += (_, _) => Schedule(); Unloaded += (_, _) => _timer.Stop();
     }
 
-    public void Update(string text, string? path, string? language = null)
+    private Button RefreshButton()
     {
-        _text = text; _path = path; _language = language; Schedule();
+        Button refresh = new() { Content = "새로 고침", Margin = new Thickness(4) };
+        refresh.Click += (_, _) => Rendering = RenderAsync();
+        return refresh;
     }
 
-    private void Schedule() { _timer.Stop(); if (!_disposed && IsLoaded) _timer.Start(); }
+    public void Update(ITextSource source, string? path, string? language = null)
+    {
+        var snapshot = source.CreateSnapshot();
+        _build = kind => DocumentPreview.Build(snapshot.Text, path, kind, language);
+        _path = path;
+        Schedule();
+    }
+
+    internal void ShowPrintPage(Func<PreviewContent> build, string? path)
+    {
+        _build = _ => build();
+        _path = path;
+        Rendering = RenderAsync();
+    }
+
+    private void Schedule()
+    {
+        ++_version;
+        _timer.Stop();
+        if (!_disposed && IsLoaded) _timer.Start();
+    }
 
     public async Task RenderAsync()
     {
         _timer.Stop(); if (_disposed) return;
         long version = ++_version; LastError = null;
+        ReadyChanged?.Invoke(false);
+        if (_printing)
+        {
+            HideBrowser();
+            _notice.Visibility = Visibility.Collapsed;
+            _status.Text = "출력할 내용을 준비하는 중…";
+        }
         if (!_preferences.Current.PreviewRuntimeLicenseAccepted) { ShowTerms(); return; }
-        string text = _text; string? path = _path, language = _language; PreviewKind kind = Kind;
+        var build = _build;
+        string? path = _path;
+        PreviewKind kind = Kind;
         try
         {
-            PreviewContent content = await Task.Run(() => DocumentPreview.Build(text, path, kind, language));
+            PreviewContent content = await Task.Run(() => build(kind));
             if (_disposed || version != _version) return;
             if (_browserFailed) ResetBrowser();
             await (_initialization ??= InitializeAsync());
             if (_disposed || version != _version) return;
             double[] scroll = [0, 0];
-            if (_pageUri is not null && _displayedKind == content.Kind && _displayedPath == path)
+            if (!_printing && _pageUri is not null && _displayedKind == content.Kind && _displayedPath == path)
             {
                 // Only fixed host commands run; document scripts remain disabled.
                 string position = await Browser!.ExecuteScriptAsync("[window.scrollX,window.scrollY]");
@@ -101,7 +147,8 @@ public sealed class DocumentPreviewView : DockPanel, IDisposable
             _pageUri = new Uri($"https://{Guid.NewGuid():N}.preview.wtext.invalid/index.html");
             _navigation?.TrySetResult(false); _navigation = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _notice.Visibility = Visibility.Collapsed; _browser!.Visibility = Visibility.Visible;
-            _status.Text = DocumentPreview.Label(content.Kind) + " · 레이아웃 미리보기 · JavaScript·외부 리소스 제외";
+            _status.Text = !_printing ? DocumentPreview.Label(content.Kind) + " · 레이아웃 미리보기 · JavaScript·외부 리소스 제외"
+                : "용지와 페이지 범위는 인쇄 창에서 확인하세요. PDF 저장은 A4 세로 기준입니다.";
             Browser!.Navigate(_pageUri.AbsoluteUri);
             bool loaded = await _navigation.Task.WaitAsync(TimeSpan.FromSeconds(30));
             if (_disposed || version != _version) return;
@@ -110,6 +157,7 @@ public sealed class DocumentPreviewView : DockPanel, IDisposable
             {
                 _displayedKind = content.Kind; _displayedPath = path;
                 await Browser.ExecuteScriptAsync($"window.scrollTo(...{JsonSerializer.Serialize(scroll)})");
+                if (!_disposed && version == _version && LastError is null) ReadyChanged?.Invoke(true);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException or XmlException or JsonException or TimeoutException or WebView2RuntimeNotFoundException or System.ComponentModel.Win32Exception or TypeInitializationException or TypeLoadException or System.Runtime.InteropServices.COMException)
@@ -123,18 +171,20 @@ public sealed class DocumentPreviewView : DockPanel, IDisposable
 
     private void ShowError(string message)
     {
+        ReadyChanged?.Invoke(false);
         LastError = message;
         _pageUri = null; ContentSnapshot = null;
         // Stop can itself throw after ProcessFailed. Error display must not call into a dead browser.
         _navigation?.TrySetResult(false);
         HideBrowser(); _notice.Visibility = Visibility.Visible;
         _noticeActions.Children.Clear(); _message.Text = message; _status.Text = "원문은 계속 편집할 수 있습니다.";
+        if (_printing) _noticeActions.Children.Add(RefreshButton());
     }
 
     private void ShowTerms()
     {
         HideBrowser(); _notice.Visibility = Visibility.Visible;
-        _message.Text = "문서 미리보기에는 Microsoft Edge WebView2가 포함되어 있습니다. 사용 조건을 확인한 뒤 미리보기를 시작하세요. 이 구성요소는 사용 정보를 Microsoft에 보낼 수 있습니다.";
+        _message.Text = "문서 미리보기와 인쇄·PDF 저장에는 Microsoft Edge WebView2를 사용합니다. 사용 조건을 확인한 뒤 미리보기를 시작하세요. 이 구성요소는 사용 정보를 Microsoft에 보낼 수 있습니다.";
         _noticeActions.Children.Clear();
         Button terms = new() { Content = "사용 조건·개인정보 안내", Margin = new Thickness(6) };
         terms.Click += (_, _) => { LicenseWindow window = new() { Owner = Window.GetWindow(this) }; window.SelectComponent("Microsoft Edge WebView2 Runtime"); window.ShowDialog(); };

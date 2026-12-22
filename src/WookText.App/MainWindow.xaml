@@ -8,6 +8,8 @@
         PreviewDragOver="OnFilesDragOver" Closing="OnWindowClosing">
   <Window.InputBindings>
     <KeyBinding Key="F" Modifiers="Control+Shift" Command="{x:Static local:EditorCommands.FormatDocument}" />
+    <KeyBinding Key="F" Modifiers="Control+Alt" Command="{x:Static local:EditorCommands.FormatJsonSelection}" />
+    <KeyBinding Key="P" Modifiers="Control+Shift" Command="{x:Static local:EditorCommands.PrintDocument}" />
     <KeyBinding Key="N" Modifiers="Control" Command="ApplicationCommands.New" />
     <KeyBinding Key="O" Modifiers="Control" Command="ApplicationCommands.Open" />
     <KeyBinding Key="O" Modifiers="Control+Shift" Command="{x:Static local:EditorCommands.OpenFolder}" />
@@ -62,6 +64,7 @@
             <MenuItem Header="파일 다시 불러오기" Command="{x:Static local:EditorCommands.Reload}" />
             <MenuItem Header="다른 이름으로 저장…" Command="{x:Static local:EditorCommands.SaveAs}" InputGestureText="Ctrl+Shift+S" />
             <MenuItem Header="UTF-8로 변환" Click="OnConvertEncoding" />
+            <MenuItem Header="인쇄 및 PDF 저장…" Command="{x:Static local:EditorCommands.PrintDocument}" InputGestureText="Ctrl+Shift+P" />
             <Separator />
             <MenuItem Header="탭 닫기" Command="{x:Static local:EditorCommands.CloseTab}" InputGestureText="Ctrl+W" />
             <MenuItem Header="끝내기" Click="OnExit" />
@@ -90,6 +93,7 @@
           <MenuItem x:Name="ViewMenu" Header="보기(_V)">
             <MenuItem Header="문서 미리보기 켜기/끄기" Command="{x:Static local:EditorCommands.DocumentPreview}" InputGestureText="Ctrl+Shift+M" />
             <MenuItem Header="문서 자동 정렬" Command="{x:Static local:EditorCommands.FormatDocument}" InputGestureText="Ctrl+Shift+F" />
+            <MenuItem Header="선택한 JSON 정렬" Command="{x:Static local:EditorCommands.FormatJsonSelection}" InputGestureText="Ctrl+Alt+F" />
             <MenuItem Header="파일 · 텍스트 비교…" Command="{x:Static local:EditorCommands.Compare}" InputGestureText="Ctrl+Shift+D" />
             <Separator />
             <MenuItem x:Name="SidebarMenu" Header="사이드바 표시" IsCheckable="True" Command="{x:Static local:EditorCommands.ToggleSidebar}" InputGestureText="Ctrl+B" />

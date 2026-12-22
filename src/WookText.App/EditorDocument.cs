@@ -12,6 +12,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
     private readonly EditorPreferencesService _preferences;
     private readonly LargeFileScrolling _scrolling;
     private PreviewKind _previewKind;
+    private bool _disposed;
     private TextFileEncoding _diskEncoding = TextFileEncoding.Utf8;
     private SessionDocumentState? _restoredView;
     public Guid SessionId { get; private set; } = Guid.NewGuid();
@@ -81,12 +82,16 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
             if (!IsLargeFile) _analysisTimer.Start();
             else LineEndingDescription = "줄바꿈 자동 분석 중지";
             if (!CanPreview && PreviewVisible) TogglePreview();
-            PreviewView?.Update(Editor.Text, FilePath, LanguageOverride);
+            RefreshPreview();
         };
-        _analysisTimer.Tick += (_, _) =>
+        _analysisTimer.Tick += async (_, _) =>
         {
             _analysisTimer.Stop();
-            LineEndingDescription = TextAnalysis.LineEndings(Editor.Text);
+            var buffer = Editor.Document;
+            var snapshot = buffer.CreateSnapshot();
+            string description = await Task.Run(() => TextAnalysis.LineEndings(snapshot.Text));
+            if (_disposed || IsLargeFile || IsPdf || buffer != Editor.Document || buffer.Version.CompareAge(snapshot.Version) != 0) return;
+            LineEndingDescription = description;
             ApplyIndentation();
             Notify();
         };
@@ -133,10 +138,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
         if (PdfView is { } pdf) { pdf.MarkSaved(); Notify(); return; }
         Editor.IsModified = false;
         _diskEncoding = Encoding;
-        PreviewView?.Update(Editor.Text, FilePath, LanguageOverride);
-        ApplySyntax();
-        ApplyIndentation();
-        Notify();
+        RefreshLanguage();
     }
 
     public void ConvertToUtf8()
@@ -150,16 +152,18 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
     public void SetLanguage(string? id)
     {
         LanguageOverride = id;
-        ApplySyntax();
-        PreviewView?.Update(Editor.Text, FilePath, LanguageOverride);
-        ApplyIndentation();
-        Notify();
+        RefreshLanguage();
     }
 
     public void RetargetPath(string path)
     {
         FilePath = System.IO.Path.GetFullPath(path);
-        PreviewView?.Update(Editor.Text, FilePath, LanguageOverride);
+        RefreshLanguage();
+    }
+
+    private void RefreshLanguage()
+    {
+        RefreshPreview();
         ApplySyntax();
         ApplyIndentation();
         Notify();
@@ -237,7 +241,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
         _previewKind = Enum.IsDefined(state.PreviewKind) ? state.PreviewKind : PreviewKind.Auto;
         bool showPreview = CanPreview && (state.PreviewVisible || state.MarkdownPreview);
         if (showPreview != PreviewVisible) TogglePreview();
-        if (PreviewView is { } preview) { preview.Kind = _previewKind; preview.Update(Editor.Text, FilePath, LanguageOverride); }
+        else if (PreviewView is { } preview) { preview.Kind = _previewKind; RefreshPreview(); }
         Notify();
     }
 
@@ -253,6 +257,8 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
         View.Children.Clear(); View.ColumnDefinitions.Clear(); View.RowDefinitions.Clear(); View.Children.Add(PdfView);
         Notify();
     }
+
+    private void RefreshPreview() => PreviewView?.Update(Editor.Document, FilePath, LanguageOverride);
 
     public void TogglePreview()
     {
@@ -274,7 +280,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
             System.Windows.Controls.Grid.SetColumn(splitter, 2); View.Children.Add(splitter);
             System.Windows.Controls.Grid.SetRow(PreviewView, 1);
             System.Windows.Controls.Grid.SetColumn(PreviewView, 3); View.Children.Add(PreviewView);
-            PreviewView.Update(Editor.Text, FilePath, LanguageOverride);
+            RefreshPreview();
         }
         Notify();
     }
@@ -338,6 +344,7 @@ public sealed class EditorDocument : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _analysisTimer.Stop();
         _scrolling.Dispose();
         IndentationGuides.Dispose();
