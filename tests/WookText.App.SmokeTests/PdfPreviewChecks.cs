@@ -83,6 +83,8 @@ internal static class PdfPreviewChecks
         EditorCommands.DocumentPreview.Execute(null, window);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         await markdown.PreviewView!.RenderAsync();
+        var format = Descendants<ComboBox>(markdown.PreviewView).Single();
+        Check(Descendants<TextBlock>(format).Any(t => t.IsVisible && t.Text == "자동"), "The closed preview picker must display the format label.");
         string rendered = JsonSerializer.Deserialize<string>(await markdown.PreviewView.Browser!.ExecuteScriptAsync("document.body.innerText"))!;
         Check(rendered.Contains("검토 노트") && rendered.Contains("피드백"), "Markdown must render the current unsaved buffer.");
         markdown.Editor.AppendText(string.Concat(Enumerable.Repeat("\n\n스크롤 확인 줄", 70)));
