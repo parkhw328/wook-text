@@ -2,9 +2,26 @@
 
 > 2026-11-11 로컬 정리: 최신 1.8.2 산출물과 검증 자료를 보존하고 이전 버전 artifacts를 삭제했다. 아래 과거 버전의 로컬 경로는 당시 검증 이력이다. 공개 릴리스는 변경하지 않았다.
 
+## 1.10.0 공개 배포 (2026-12-22)
+
+[wText 1.10.0](https://github.com/parkhw328/wook-text/releases/tag/v1.10.0)을 최신 정식 릴리스로 공개했다. [태그 v1.10.0](https://github.com/parkhw328/wook-text/tree/v1.10.0)과 앱·Core의 빌드 커밋은 [`09f77b0e46eccdbc496330438bf4d7cf4864d775`](https://github.com/parkhw328/wook-text/commit/09f77b0e46eccdbc496330438bf4d7cf4864d775)이다. 공개 후 다운로드 링크와 검증 기록을 갱신한 문서 커밋은 배포 파일에 포함되지 않는다.
+
+- Windows에서 아래 검사를 통과한 소스를 커밋하고 깨끗한 작업 트리에서 Linux .NET SDK 10.0.401로 Windows x64 자체 포함 빌드를 생성했다. 잠금 파일과 로컬 캐시를 사용하고 이 빌드의 NuGet 감사 조회는 껐다. NSIS 3.13으로 설치 파일을 만들고 ZIP 전체 CRC와 SHA-256, PE 버전 1.10.0.0, WebView2 원본 257개, PDFium과 로더, 내장 설명서, 변경 이력, 라이선스와 PDF 작업 프로세스 진입점을 확인했다.
+- Windows 11 VM에서 최종 EXE와 ZIP의 SHA-256을 다시 확인했다. 검토판 위에 최종 EXE를 설치하고 별도 폴더에 ZIP을 풀어 각 802개 파일을 게시 폴더와 대조했다. 두 앱의 정보 버전에서 빌드 커밋을 확인했다. 설치 경로에서 WPF 전체 검사를 다시 통과했고 한 줄 JSON 460,001자를 55,002줄로 정렬해 편집기에 반영하는 데 38 ms가 걸렸다. 이 게시 폴더로 만든 별도 NSIS 격리 설치본에서도 1.9.2 업그레이드·WPF·재설치·제거 검사를 반복했다. 이때 JSON 정렬과 버퍼 교체는 40 ms, 재설치는 1.16초가 걸렸다. 설치본과 무설치본을 직접 실행했다.
+- 편집기 원문 전체·선택 영역·Markdown 미리보기를 각각 PDF로 저장하고 미리보기에서 [Microsoft Print to PDF로 인쇄](images/print-dialog.png)했다. A4 크기, 원문의 문법 기호, 선택한 한 줄, 렌더링된 표와 한글, 마지막 줄을 대조했다. 저장한 PDF는 설치본에서 다시 열었다. 무설치본에서는 Ctrl+Shift+F·Ctrl+Z·Ctrl+Alt+F로 중복 키와 숫자 표기 보존을 확인했다. VM에는 정식 버전을 설치한 상태로 남겼다.
+- GitHub에서 초안의 세 첨부 파일과 설명을 확인하고 공개했다. 최신 릴리스의 파일 세 개를 다시 내려받아 크기와 SHA-256을 로컬 원본 및 GitHub의 해시와 비교했다. GitHub Actions는 실행하지 않았다.
+
+| 다운로드 | 바이트 | SHA-256 |
+| --- | ---: | --- |
+| [wText-1.10.0-win-x64-setup.exe](https://github.com/parkhw328/wook-text/releases/download/v1.10.0/wText-1.10.0-win-x64-setup.exe) | 436,949,126 | `ffb3d0ba2e5fea3af3de37dd7860c086c8977fb04e4bbffab13df79dd5015f20` |
+| [SHA256SUMS.txt](https://github.com/parkhw328/wook-text/releases/download/v1.10.0/SHA256SUMS.txt) | 197 | `3835f3fba04a3794adf320e90aa0394777e0c07418cc015671507c9b207a32aa` |
+| [wText-1.10.0-win-x64-portable.zip](https://github.com/parkhw328/wook-text/releases/download/v1.10.0/wText-1.10.0-win-x64-portable.zip) | 438,451,248 | `f4b4c77b59e0489277bac00ab52854e8204dc3b11260e06fb04831a1f055d32a` |
+
+로컬 배포 파일은 `artifacts/distribution/wText-1.10.0/`에 둔다. 검증 자료는 `artifacts/verification/1.10.0/` 아래 `windows/out/`의 빌드·격리 설치·최종 설치 로그(`build2.log`, `doSmoke2.log`, `final2.log`)와 `release/`의 소스·패키지 목록, 공개 파일 검증 기록에 보관한다.
+
 ## 1.10.0 Windows 검증 (2026-12-22)
 
-사용자가 준비한 Windows VM에 설치하고 문제가 없으면 커밋·푸시·새 버전 공개까지 진행하도록 요청했다. 아래 로컬 검토판의 미공개 결정을 변경한다. GitHub Actions는 중단 상태로 두고 로컬에서 검증한다.
+사용자가 준비한 Windows VM에 설치하고 문제가 없으면 커밋·푸시·새 버전 공개까지 진행하도록 요청했다. 아래 로컬 검토판의 미공개 결정을 변경했다. GitHub Actions는 중단 상태로 두고 로컬에서 검증했다.
 
 - 한국어 Windows 11 Pro x64에서 .NET SDK 10.0.401, 기존 잠금 파일과 로컬 패키지, Node.js 26.10.0, Prettier 3.9.6, WebView2 156.0.4314.58을 사용했다. `scripts/build.ps1`의 Release 빌드 경고·오류 0개, Core **365/365**, 설치 목록 **3/3**, WPF 전체 검사를 통과했다. Linux에서 실패했던 6개도 Windows에서 통과했다.
 - WPF의 한 줄 JSON 460,001자(객체 5,000개)를 55,002줄로 정렬하고 편집 버퍼를 교체하는 데 첫 빌드에서는 35 ms, 격리 설치본에서 226 ms, 표시 수정 후 재빌드에서 39 ms가 걸렸다. 각 1회 측정으로 화면 표시 시간과 붙여넣기는 제외한다. 편집·Esc 취소, 선택 정렬, 한 번의 실행 취소, 200만 줄 검색과 100 MiB 파일 열기·저장·복원을 확인했다.
@@ -16,7 +33,7 @@
 
 ## 1.10.0 초기 로컬 검토 기록 (2026-12-22)
 
-편집기 원문·선택한 원문·문서 미리보기를 인쇄하거나 PDF로 저장한다. 한 줄 JSON 정렬을 개선하고 선택한 JSON만 정렬하는 명령을 추가했다. [사용법](FEATURES.md#인쇄와-pdf-저장-1100)과 [개발·검증 방법](DEVELOPMENT.md#인쇄pdf-저장과-json-정렬-검증-1100)을 함께 갱신했다. 공개 다운로드는 [1.9.2](https://github.com/parkhw328/wook-text/releases/tag/v1.9.2)로 유지한다.
+편집기 원문·선택한 원문·문서 미리보기를 인쇄하거나 PDF로 저장한다. 한 줄 JSON 정렬을 개선하고 선택한 JSON만 정렬하는 명령을 추가했다. [사용법](FEATURES.md#인쇄와-pdf-저장-1100)과 [개발·검증 방법](DEVELOPMENT.md#인쇄pdf-저장과-json-정렬-검증-1100)을 함께 갱신했다. 초기 검토 시점의 공개 버전은 [1.9.2](https://github.com/parkhw328/wook-text/releases/tag/v1.9.2)였다.
 
 ### 빌드 및 검사
 
@@ -27,7 +44,7 @@
 
 ### 로컬 패키지
 
-`artifacts/distribution/wText-1.10.0/`에 아래 두 파일과 `SHA256SUMS.txt`가 있다. Windows x64 자체 포함 게시와 NSIS 3.13을 사용했다.
+초기 검토판 두 파일과 `SHA256SUMS.txt`는 `artifacts/verification/1.10.0/rc/distribution/`에 따로 보관했다. Windows x64 자체 포함 게시와 NSIS 3.13을 사용했다.
 
 | 파일 | 바이트 | SHA-256 |
 | --- | ---: | --- |
